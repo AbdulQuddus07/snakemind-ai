@@ -300,9 +300,166 @@
       </section>
 
       <section class="page-view" id="page-race">
-        <div class="card placeholder-card">
-          <h3 class="card-title">Race &amp; Compare</h3>
-          <p>Multi-board algorithm race, AI vs Human split-screen, and benchmarks are coming in a later stage (Stage 8).</p>
+        <div class="subtab-bar" role="tablist" aria-label="Race &amp; Compare Modes">
+          <button type="button" class="btn subtab-btn active" data-subtab="race-main" id="tab-race-main">Algorithm Race</button>
+          <button type="button" class="btn subtab-btn" data-subtab="race-duel" id="tab-race-duel">AI vs Human</button>
+          <button type="button" class="btn subtab-btn" data-subtab="race-bench" id="tab-race-bench">Benchmark</button>
+        </div>
+
+        <!-- Sub-tab 1: Multi-Board Algorithm Race -->
+        <div class="subtab-panel active" id="panel-race-main">
+          <div class="card" style="margin-bottom:16px;">
+            <h3 class="card-title">Race Setup (Up to 5 Algorithms on Identical Seeded Board)</h3>
+            <div class="algo-checks" id="race-algo-checks">
+              <label class="toggle-item"><input type="checkbox" value="bfs" checked /><span>BFS</span></label>
+              <label class="toggle-item"><input type="checkbox" value="dfs" checked /><span>DFS</span></label>
+              <label class="toggle-item"><input type="checkbox" value="ucs" checked /><span>UCS</span></label>
+              <label class="toggle-item"><input type="checkbox" value="greedy" checked /><span>Greedy</span></label>
+              <label class="toggle-item"><input type="checkbox" value="astar" checked /><span>A*</span></label>
+              <label class="toggle-item"><input type="checkbox" value="random" /><span>Random</span></label>
+            </div>
+            <div class="inline-controls">
+              <label class="mini-field"><span>Grid</span><input type="number" id="race-size" min="6" max="30" value="15" /></label>
+              <label class="mini-field"><span>Seed</span><input type="number" id="race-seed" value="42" /></label>
+              <label class="mini-field"><span>Obstacles %</span><input type="number" id="race-obs" min="0" max="35" step="5" value="10" /></label>
+              <label class="mini-field"><span>Max Steps</span><input type="number" id="race-max-steps" min="20" max="500" value="200" /></label>
+              <label class="mini-field"><span>Replay ms</span><input type="number" id="race-speed" min="20" max="300" step="10" value="60" /></label>
+              <label class="toggle-item"><input type="checkbox" id="race-safety" checked /><span>Safety Brain</span></label>
+              <button type="button" class="btn btn-primary" id="race-run-btn">Run Race</button>
+              <button type="button" class="btn" id="race-replay-btn" disabled>Pause Replay</button>
+            </div>
+            <div class="winner-banner" id="race-winner-banner">Select up to 5 algorithms and press Run Race.</div>
+          </div>
+
+          <div class="race-boards-grid" id="race-boards-grid"></div>
+
+          <div class="race-analytics-grid">
+            <section class="card">
+              <h3 class="card-title">Live Scoreboard &amp; Comparison</h3>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Algorithm</th>
+                      <th>Score</th>
+                      <th>Food</th>
+                      <th>Steps</th>
+                      <th>Survival</th>
+                      <th>Collisions</th>
+                      <th>Nodes</th>
+                      <th>Path Len</th>
+                      <th>Path Cost</th>
+                      <th>Time (ms)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="race-table-body">
+                    <tr><td colspan="10" class="muted-cell">Run a race to compare algorithms.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="card">
+              <h3 class="card-title">Comparison Bar Charts</h3>
+              <canvas id="race-charts-canvas" width="900" height="440" aria-label="Race Comparison Charts"></canvas>
+            </section>
+          </div>
+        </div>
+
+        <!-- Sub-tab 2: AI vs Human Split Screen -->
+        <div class="subtab-panel" id="panel-race-duel">
+          <div class="card" style="margin-bottom:16px;">
+            <h3 class="card-title">AI vs Human Split-Screen Duel (Same Seeded Board)</h3>
+            <div class="inline-controls">
+              <label class="mini-field"><span>AI Opponent</span>
+                <select id="duel-algo">
+                  <option value="bfs">BFS</option>
+                  <option value="dfs">DFS</option>
+                  <option value="ucs">UCS</option>
+                  <option value="greedy">Greedy</option>
+                  <option value="astar" selected>A*</option>
+                  <option value="random">Random</option>
+                </select>
+              </label>
+              <label class="mini-field"><span>Grid</span><input type="number" id="duel-size" min="8" max="25" value="15" /></label>
+              <label class="mini-field"><span>Seed</span><input type="number" id="duel-seed" value="77" /></label>
+              <label class="mini-field"><span>Obstacles %</span><input type="number" id="duel-obs" min="0" max="30" step="5" value="10" /></label>
+              <label class="mini-field"><span>Speed ms</span><input type="number" id="duel-speed" min="60" max="400" step="20" value="160" /></label>
+              <button type="button" class="btn" id="duel-new-btn">New Duel</button>
+              <button type="button" class="btn btn-primary" id="duel-play-btn">Start Duel</button>
+              <button type="button" class="btn" id="duel-step-btn">Step Both</button>
+            </div>
+            <div class="winner-banner" id="duel-winner-banner">Press Start Duel and steer the Human snake with Arrow keys or WASD.</div>
+          </div>
+
+          <div class="duel-grid">
+            <section class="card board-wrap">
+              <h3 class="card-title" style="width:100%;">Human Player (Arrows / WASD) <span class="mono" id="duel-human-stats">Score: 0 · Food: 0</span></h3>
+              <canvas id="duel-human-canvas" width="440" height="440" aria-label="Human Duel Board"></canvas>
+            </section>
+            <section class="card board-wrap">
+              <h3 class="card-title" style="width:100%;">AI Opponent <span class="mono" id="duel-ai-stats">Score: 0 · Food: 0</span></h3>
+              <canvas id="duel-ai-canvas" width="440" height="440" aria-label="AI Duel Board"></canvas>
+            </section>
+          </div>
+        </div>
+
+        <!-- Sub-tab 3: Headless Benchmark -->
+        <div class="subtab-panel" id="panel-race-bench">
+          <div class="card" style="margin-bottom:16px;">
+            <h3 class="card-title">Headless Seeded Benchmark (Seeds seed+0 .. seed+N-1)</h3>
+            <div class="algo-checks" id="bench-algo-checks">
+              <label class="toggle-item"><input type="checkbox" value="bfs" checked /><span>BFS</span></label>
+              <label class="toggle-item"><input type="checkbox" value="dfs" checked /><span>DFS</span></label>
+              <label class="toggle-item"><input type="checkbox" value="ucs" checked /><span>UCS</span></label>
+              <label class="toggle-item"><input type="checkbox" value="greedy" checked /><span>Greedy</span></label>
+              <label class="toggle-item"><input type="checkbox" value="astar" checked /><span>A*</span></label>
+              <label class="toggle-item"><input type="checkbox" value="random" checked /><span>Random</span></label>
+            </div>
+            <div class="inline-controls">
+              <label class="mini-field"><span>Games (N)</span><input type="number" id="bench-n" min="1" max="200" value="50" /></label>
+              <label class="mini-field"><span>Base Seed</span><input type="number" id="bench-seed" value="1000" /></label>
+              <label class="mini-field"><span>Grid</span><input type="number" id="bench-size" min="6" max="25" value="15" /></label>
+              <label class="mini-field"><span>Obstacles %</span><input type="number" id="bench-obs" min="0" max="30" step="5" value="10" /></label>
+              <label class="mini-field"><span>Max Steps</span><input type="number" id="bench-max-steps" min="20" max="300" value="150" /></label>
+              <label class="toggle-item"><input type="checkbox" id="bench-safety" checked /><span>Safety Brain</span></label>
+              <button type="button" class="btn btn-primary" id="bench-run-btn">Run Benchmark</button>
+            </div>
+            <div class="winner-banner" id="bench-status">Choose algorithms and N (up to 200), then click Run Benchmark.</div>
+          </div>
+
+          <div class="race-analytics-grid">
+            <section class="card">
+              <h3 class="card-title">Averaged Benchmark Metrics</h3>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Algorithm</th>
+                      <th>N</th>
+                      <th>Avg Score</th>
+                      <th>Avg Food</th>
+                      <th>Avg Steps</th>
+                      <th>Survival %</th>
+                      <th>Collision %</th>
+                      <th>Avg Nodes</th>
+                      <th>Avg Path Len</th>
+                      <th>Avg Cost</th>
+                      <th>Avg Time (ms)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="bench-table-body">
+                    <tr><td colspan="11" class="muted-cell">Run benchmark to view real averaged statistics.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="card">
+              <h3 class="card-title">Benchmark Bar Charts</h3>
+              <canvas id="bench-charts-canvas" width="900" height="440" aria-label="Benchmark Charts"></canvas>
+            </section>
+          </div>
         </div>
       </section>
 
@@ -339,5 +496,6 @@
   <div id="cell-tooltip" class="cell-tooltip" hidden></div>
   <script src="/app.js"></script>
   <script src="/editor.js"></script>
+  <script src="/race.js"></script>
 </body>
 </html>

@@ -1,5 +1,6 @@
 """Safety / survival brain: virtual simulation, flood fill, and fallback planning."""
 
+import random
 import time
 from collections import deque
 from dataclasses import dataclass
@@ -58,21 +59,36 @@ def direction_to_point(
 
 
 def _virtual_config(state: GameState, config: GameConfig | None) -> GameConfig:
-    """Build a deterministic virtual GameConfig preserving real collision and respawn rules."""
+    """Return a deterministic GameConfig for virtual path simulation."""
     if config is None:
         return GameConfig(width=state.width, height=state.height, food_count=0, seed=0)
+    if config.seed is not None:
+        return config
     data = config.to_dict()
-    data["seed"] = config.seed if config.seed is not None else 0
+    data["seed"] = 0
     return GameConfig(**data)
+
+
+def _virtual_engine(state: GameState, config: GameConfig | None) -> GameEngine:
+    """Create a lightweight GameEngine around a cloned state without board rebuild."""
+    sim_cfg = _virtual_config(state, config)
+    eng = GameEngine.__new__(GameEngine)
+    eng.config = sim_cfg
+    eng.seed = sim_cfg.seed or 0
+    eng._initial_snake = None
+    eng._initial_food = None
+    eng._initial_obstacles = None
+    eng._rng = random.Random(eng.seed)
+    eng.state = state.clone()
+    return eng
 
 
 def simulate_path(
     state: GameState, path: list[Point], config: GameConfig | None = None
 ) -> tuple[GameState, bool]:
     """Simulate moving the snake along path on a cloned state without mutating state."""
-    sim_cfg = _virtual_config(state, config)
-    virtual_engine = GameEngine(sim_cfg, snake=[(0, 0)], food=[], obstacles=[])
-    virtual_engine.state = state.clone()
+    virtual_engine = _virtual_engine(state, config)
+    sim_cfg = virtual_engine.config
     wrap = not sim_cfg.wall_collision
     for target in path:
         move_dir = direction_to_point(
@@ -244,6 +260,7 @@ def safe_search(
     goal: Point | None = None,
     heuristic: str = "manhattan",
     seed: int | None = None,
+    compute_area: bool = True,
 ) -> SafetyResult:
     """Plan with any search algorithm, accepting only paths passing virtual tail check."""
     t0 = time.perf_counter()
@@ -251,9 +268,11 @@ def safe_search(
         algorithm, state, config, goal=goal, heuristic=heuristic, seed=seed
     )
     if raw_res.success and raw_res.path and is_path_safe(state, raw_res.path, config):
-        sim_state, _ = simulate_path(state, [raw_res.path[0]], config)
+        area = 0
+        if compute_area:
+            sim_state, _ = simulate_path(state, [raw_res.path[0]], config)
+            area = flood_fill(sim_state, config=config)
         eaten = 1 if raw_res.path[0] in state.food else 0
-        area = flood_fill(sim_state, config=config)
         return SafetyResult(
             pathfinding_success=True,
             food_collected=eaten,

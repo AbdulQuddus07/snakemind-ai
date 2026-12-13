@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from analytics.race import DuelSession, run_benchmark, run_race
 from simulation import SimulationController
 from storage.db import DEFAULT_DB_PATH, Database
 
@@ -33,6 +34,7 @@ class SnakeMindHTTPServer(ThreadingHTTPServer):
         """Store shared runtime dependencies on the server instance."""
         self.controller = controller
         self.db = db
+        self.duel = DuelSession()
         self.web_dir = os.path.realpath(web_dir)
         self.quiet = quiet
         super().__init__(server_address, handler_cls)
@@ -64,6 +66,8 @@ class SnakeMindHandler(BaseHTTPRequestHandler):
             self._handle_history(parse_qs(parsed.query))
         elif path == "/api/presets":
             self._send_json(HTTPStatus.OK, {"presets": self.server.db.list_presets()})
+        elif path == "/api/duel/state":
+            self._send_json(HTTPStatus.OK, self.server.duel.snapshot())
         elif path == "/api/stream":
             self._handle_stream()
         elif path.startswith("/api/"):
@@ -88,6 +92,11 @@ class SnakeMindHandler(BaseHTTPRequestHandler):
             "/api/presets": self._handle_save_preset,
             "/api/presets/load": self._handle_load_preset,
             "/api/presets/delete": self._handle_delete_preset,
+            "/api/race": run_race,
+            "/api/benchmark": run_benchmark,
+            "/api/duel/new": self.server.duel.new_duel,
+            "/api/duel/steer": lambda p: self.server.duel.steer_human(str(p["direction"])),
+            "/api/duel/tick": lambda _p: self.server.duel.tick(),
         }
         handler = routes.get(path)
         if handler is None:

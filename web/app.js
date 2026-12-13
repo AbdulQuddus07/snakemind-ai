@@ -821,6 +821,8 @@ function bindKeyboardShortcuts() {
   window.addEventListener("keydown", (evt) => {
     const tag = evt.target && evt.target.tagName;
     if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+    const arenaActive = document.getElementById("page-arena")?.classList.contains("active");
+    if (!arenaActive) return;
 
     const key = evt.key;
     const lower = key.toLowerCase();
