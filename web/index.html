@@ -4,102 +4,229 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SnakeMind AI</title>
-  <style>
-    :root {
-      color-scheme: dark;
-      --bg: #0b1020;
-      --card: #121a2e;
-      --border: #23304f;
-      --green: #39ff14;
-      --blue: #38bdf8;
-      --text: #e2e8f0;
-      --muted: #94a3b8;
-    }
-    body {
-      margin: 0;
-      padding: 24px;
-      background: var(--bg);
-      color: var(--text);
-      font-family: system-ui, -apple-system, Segoe UI, sans-serif;
-    }
-    .card {
-      max-width: 960px;
-      margin: 0 auto;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 20px;
-    }
-    h1 {
-      margin: 0 0 8px;
-      color: var(--green);
-      font-size: 1.5rem;
-    }
-    .status {
-      margin: 0 0 16px;
-      color: var(--blue);
-      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-      font-size: 0.9rem;
-    }
-    pre {
-      margin: 0;
-      padding: 16px;
-      background: #070b16;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      overflow-x: auto;
-      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-      font-size: 0.85rem;
-      line-height: 1.45;
-    }
-  </style>
+  <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <main class="card">
-    <h1>SnakeMind AI is running</h1>
-    <p class="status" id="transport">Connecting to live state stream...</p>
-    <pre id="state-json">Loading...</pre>
-  </main>
-  <script>
-    const stateEl = document.getElementById("state-json");
-    const transportEl = document.getElementById("transport");
-    let pollTimer = null;
+  <aside class="sidebar" aria-label="Primary Navigation">
+    <div class="brand">
+      <h1 class="brand-title">SnakeMind AI</h1>
+      <p class="brand-sub">Search &amp; Survival Visualizer</p>
+    </div>
+    <nav class="nav-list">
+      <button type="button" class="nav-btn" data-page="dashboard">Dashboard</button>
+      <button type="button" class="nav-btn active" data-page="arena">Game Arena</button>
+      <button type="button" class="nav-btn" data-page="editor">Level Editor</button>
+      <button type="button" class="nav-btn" data-page="lab">AI Lab</button>
+      <button type="button" class="nav-btn" data-page="race">Race &amp; Compare</button>
+      <button type="button" class="nav-btn" data-page="history">Replay &amp; History</button>
+      <button type="button" class="nav-btn" data-page="leaderboard">Leaderboard</button>
+      <button type="button" class="nav-btn" data-page="reports">Reports</button>
+      <button type="button" class="nav-btn" data-page="learn">Learn / PEAS</button>
+    </nav>
+  </aside>
 
-    function render(data, source) {
-      transportEl.textContent = "Live transport: " + source;
-      stateEl.textContent = JSON.stringify(data, null, 2);
-    }
+  <div class="main-shell">
+    <header class="topbar">
+      <h2 class="topbar-title" id="page-title">Game Arena</h2>
+      <div class="topbar-badges">
+        <span class="pill" id="seed-pill">SEED: —</span>
+        <span class="pill" id="transport-pill">CONNECTING</span>
+        <span class="pill pill-online" id="status-pill">SYSTEM ONLINE</span>
+      </div>
+    </header>
 
-    function startPolling() {
-      if (pollTimer !== null) return;
-      async function pollOnce() {
-        try {
-          const res = await fetch("/api/state", { cache: "no-store" });
-          if (res.ok) render(await res.json(), "Polling (200 ms fallback)");
-        } catch (_err) {
-          transportEl.textContent = "Reconnecting...";
-        }
-      }
-      pollOnce();
-      pollTimer = setInterval(pollOnce, 200);
-    }
+    <main class="content">
+      <section class="page-view active" id="page-arena">
+        <div class="arena-layout">
+          <div class="card board-wrap">
+            <canvas id="arena-canvas" width="580" height="580" aria-label="Snake Game Board"></canvas>
+            <div class="board-notice" id="board-notice">Ready to start simulation.</div>
+            <div class="legend" aria-label="Board Legend">
+              <span class="legend-item"><i class="swatch" style="background:#39ff14"></i>Head</span>
+              <span class="legend-item"><i class="swatch" style="background:#16a34a"></i>Body</span>
+              <span class="legend-item"><i class="swatch" style="background:#ff5533"></i>Food</span>
+              <span class="legend-item"><i class="swatch" style="background:#64748b"></i>Obstacle</span>
+              <span class="legend-item"><i class="swatch" style="background:#38bdf8"></i>Explored</span>
+              <span class="legend-item"><i class="swatch" style="background:#a855f7"></i>Frontier</span>
+              <span class="legend-item"><i class="swatch" style="background:#fb923c"></i>Current</span>
+              <span class="legend-item"><i class="swatch" style="background:#ef4444"></i>Goal</span>
+              <span class="legend-item"><i class="swatch" style="background:#facc15"></i>Final Path</span>
+            </div>
+          </div>
 
-    if (window.EventSource) {
-      const es = new EventSource("/api/stream");
-      es.onmessage = (evt) => {
-        try {
-          render(JSON.parse(evt.data), "Server-Sent Events (/api/stream)");
-        } catch (_err) {
-          // Ignore malformed keepalive frames.
-        }
-      };
-      es.onerror = () => {
-        es.close();
-        startPolling();
-      };
-    } else {
-      startPolling();
-    }
-  </script>
+          <div class="side-stack">
+            <section class="card">
+              <h3 class="card-title">Simulation Controls</h3>
+              <div class="btn-grid">
+                <button type="button" class="btn btn-primary" id="btn-start">Start</button>
+                <button type="button" class="btn" id="btn-pause">Pause</button>
+                <button type="button" class="btn" id="btn-resume">Resume</button>
+                <button type="button" class="btn btn-danger" id="btn-stop">Stop</button>
+                <button type="button" class="btn" id="btn-step">Step</button>
+                <button type="button" class="btn" id="btn-restart">Restart</button>
+                <button type="button" class="btn" id="btn-reset">Reset</button>
+              </div>
+            </section>
+
+            <section class="card">
+              <h3 class="card-title">Agent &amp; Visualization</h3>
+              <div class="field">
+                <span class="field-label">Control Mode</span>
+                <div class="mode-row">
+                  <button type="button" class="btn mode-btn active" id="btn-mode-ai">AI Agent</button>
+                  <button type="button" class="btn mode-btn" id="btn-mode-manual">Manual (Keys)</button>
+                </div>
+              </div>
+              <div class="field">
+                <label class="field-label" for="algo-select">
+                  <span>Search Algorithm</span>
+                  <span class="mono">Keys 1–6</span>
+                </label>
+                <select id="algo-select">
+                  <option value="bfs">1 · BFS (Shortest Unweighted)</option>
+                  <option value="dfs">2 · DFS (Depth-First)</option>
+                  <option value="ucs">3 · UCS (Weighted Cost)</option>
+                  <option value="greedy">4 · Greedy Best-First</option>
+                  <option value="astar">5 · A* Search (Manhattan)</option>
+                  <option value="random">6 · Random Agent</option>
+                </select>
+              </div>
+              <div class="field">
+                <label class="field-label" for="speed-slider">
+                  <span>Step Interval</span>
+                  <span class="mono" id="speed-value">120 ms</span>
+                </label>
+                <input type="range" id="speed-slider" min="20" max="500" step="10" value="120" />
+              </div>
+              <div class="field">
+                <span class="field-label">Search Overlay Toggles (Stage 6)</span>
+                <div class="toggle-list">
+                  <label class="toggle-item">
+                    <input type="checkbox" id="toggle-explored" />
+                    <span>Explored Cells</span>
+                  </label>
+                  <label class="toggle-item">
+                    <input type="checkbox" id="toggle-path" />
+                    <span>Final Path</span>
+                  </label>
+                  <label class="toggle-item">
+                    <input type="checkbox" id="toggle-frontier" />
+                    <span>Frontier</span>
+                  </label>
+                </div>
+              </div>
+            </section>
+
+            <section class="card">
+              <h3 class="card-title">Live Metrics</h3>
+              <div class="metrics-grid">
+                <div class="metric-box">
+                  <div class="metric-label">Score</div>
+                  <div class="metric-value accent" id="m-score">0</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-label">Snake Length</div>
+                  <div class="metric-value" id="m-length">3</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-label">Food Collected</div>
+                  <div class="metric-value" id="m-food">0</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-label">Steps</div>
+                  <div class="metric-value" id="m-steps">0</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-label">Nodes Explored</div>
+                  <div class="metric-value" id="m-nodes">0</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-label">Path Length</div>
+                  <div class="metric-value" id="m-pathlen">0</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-label">Execution Time</div>
+                  <div class="metric-value" id="m-time">0.00 ms</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-label">Safety Status</div>
+                  <div class="metric-value" id="m-safety">—</div>
+                </div>
+              </div>
+            </section>
+
+            <section class="card">
+              <h3 class="card-title">Keyboard Shortcuts</h3>
+              <div class="shortcuts-list">
+                <span><kbd>Space</kbd> Start / Pause</span>
+                <span><kbd>S</kbd> Step</span>
+                <span><kbd>R</kbd> Restart</span>
+                <span><kbd>1</kbd>–<kbd>6</kbd> Algorithm</span>
+                <span><kbd>Arrows</kbd> / <kbd>WASD</kbd> Manual Steer</span>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <section class="page-view" id="page-dashboard">
+        <div class="card placeholder-card">
+          <h3 class="card-title">Dashboard</h3>
+          <p>Aggregate SQLite statistics, win-rate charts, and summary cards are coming in a later stage (Stage 9).</p>
+        </div>
+      </section>
+
+      <section class="page-view" id="page-editor">
+        <div class="card placeholder-card">
+          <h3 class="card-title">Level Editor</h3>
+          <p>Drag-and-drop board designer, presets, and seed sharing are coming in a later stage (Stage 7).</p>
+        </div>
+      </section>
+
+      <section class="page-view" id="page-lab">
+        <div class="card placeholder-card">
+          <h3 class="card-title">AI Lab</h3>
+          <p>Search X-ray scrubber, heatmaps, and "Why this move?" explanations are coming in a later stage (Stage 6).</p>
+        </div>
+      </section>
+
+      <section class="page-view" id="page-race">
+        <div class="card placeholder-card">
+          <h3 class="card-title">Race &amp; Compare</h3>
+          <p>Multi-board algorithm race, AI vs Human split-screen, and benchmarks are coming in a later stage (Stage 8).</p>
+        </div>
+      </section>
+
+      <section class="page-view" id="page-history">
+        <div class="card placeholder-card">
+          <h3 class="card-title">Replay &amp; History</h3>
+          <p>Searchable game history table and replay timeline theatre are coming in a later stage (Stage 9).</p>
+        </div>
+      </section>
+
+      <section class="page-view" id="page-leaderboard">
+        <div class="card placeholder-card">
+          <h3 class="card-title">Leaderboard</h3>
+          <p>Highest score, most food, longest survival, and algorithm rankings are coming in a later stage (Stage 9).</p>
+        </div>
+      </section>
+
+      <section class="page-view" id="page-reports">
+        <div class="card placeholder-card">
+          <h3 class="card-title">Reports</h3>
+          <p>CSV export and printable HTML/PDF analysis reports are coming in a later stage (Stage 9).</p>
+        </div>
+      </section>
+
+      <section class="page-view" id="page-learn">
+        <div class="card placeholder-card">
+          <h3 class="card-title">Learn / PEAS</h3>
+          <p>Interactive PEAS mapping, state-space breakdown, and algorithm explanations are coming in a later stage (Stage 10).</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/app.js"></script>
 </body>
 </html>

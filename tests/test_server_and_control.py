@@ -61,10 +61,11 @@ class TestServerAndControl(unittest.TestCase):
                 err.close()
 
     def test_static_page_and_sse_stream(self) -> None:
-        """Root serves temporary web/index.html and /api/stream emits SSE JSON."""
+        """Root serves web/index.html and /api/stream emits SSE JSON."""
         with self._opener.open(f"{self.base_url}/", timeout=5.0) as resp:
             html = resp.read().decode("utf-8")
-        self.assertIn("SnakeMind AI is running", html)
+        self.assertIn("SnakeMind AI", html)
+        self.assertIn("arena-canvas", html)
 
         # Path traversal outside web/ must be blocked.
         status, _ = self._request_json("GET", "/../server.py")
