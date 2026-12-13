@@ -18,7 +18,11 @@ Optional flags:
 
 ## How to Run Tests
 ```bash
-python -m unittest discover tests -v
+cd C:\Temp
+git clone https://github.com/AbdulQuddus07/snakemind-ai.git
+cd snakemind-ai
+python -m unittest discover tests
+python run.py
 ```
 
 ## Project Structure
