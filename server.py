@@ -9,6 +9,11 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from analytics.race import DuelSession, run_benchmark, run_race
+from analytics.reports import (
+    build_csv_export,
+    build_printable_report_html,
+    build_replay_payload,
+)
 from simulation import SimulationController
 from storage.db import DEFAULT_DB_PATH, Database
 
@@ -68,12 +73,47 @@ class SnakeMindHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.OK, {"presets": self.server.db.list_presets()})
         elif path == "/api/duel/state":
             self._send_json(HTTPStatus.OK, self.server.duel.snapshot())
+        elif path == "/api/analytics":
+            self._send_json(HTTPStatus.OK, self.server.db.get_analytics())
+        elif path == "/api/leaderboard":
+            self._send_json(HTTPStatus.OK, self.server.db.get_leaderboard())
+        elif path == "/api/export.csv":
+            self._send_text(
+                HTTPStatus.OK,
+                build_csv_export(self.server.db),
+                "text/csv; charset=utf-8",
+                disposition='attachment; filename="snakemind_report.csv"',
+            )
+        elif path == "/api/report.html":
+            self._send_text(
+                HTTPStatus.OK,
+                build_printable_report_html(self.server.db),
+                "text/html; charset=utf-8",
+            )
+        elif path.startswith("/api/replay/"):
+            self._handle_replay(path)
         elif path == "/api/stream":
             self._handle_stream()
         elif path.startswith("/api/"):
             self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown endpoint: {path}"})
         else:
             self._serve_static(path)
+
+    def do_DELETE(self) -> None:
+        """Handle DELETE /api/history/<id> requests."""
+        path = urlparse(self.path).path
+        if not path.startswith("/api/history/"):
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown endpoint: {path}"})
+            return
+        try:
+            game_id = int(path.rsplit("/", 1)[-1])
+        except ValueError:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid game ID."})
+            return
+        if not self.server.db.delete_game(game_id):
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Game {game_id} not found."})
+            return
+        self._send_json(HTTPStatus.OK, {"deleted": True, "id": game_id})
 
     def do_POST(self) -> None:
         """Dispatch POST control and configuration endpoints."""
@@ -97,6 +137,7 @@ class SnakeMindHandler(BaseHTTPRequestHandler):
             "/api/duel/new": self.server.duel.new_duel,
             "/api/duel/steer": lambda p: self.server.duel.steer_human(str(p["direction"])),
             "/api/duel/tick": lambda _p: self.server.duel.tick(),
+            "/api/history/delete": self._handle_delete_game,
         }
         handler = routes.get(path)
         if handler is None:
@@ -134,6 +175,44 @@ class SnakeMindHandler(BaseHTTPRequestHandler):
         if not deleted:
             raise ValueError(f"Preset {preset_id} not found.")
         return {"deleted": True, "presets": self.server.db.list_presets()}
+
+    def _handle_delete_game(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Delete a stored game and its cascaded runs/events."""
+        game_id = int(payload["id"])
+        if not self.server.db.delete_game(game_id):
+            raise ValueError(f"Game {game_id} not found.")
+        return {"deleted": True, "id": game_id}
+
+    def _handle_replay(self, path: str) -> None:
+        """Return stored game metadata, initial board, and replay frames."""
+        try:
+            game_id = int(path.rsplit("/", 1)[-1])
+        except ValueError:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid game ID."})
+            return
+        game = self.server.db.get_game_details(game_id)
+        if game is None:
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Game {game_id} not found."})
+            return
+        self._send_json(HTTPStatus.OK, build_replay_payload(game))
+
+    def _send_text(
+        self,
+        status: HTTPStatus,
+        text: str,
+        content_type: str,
+        *,
+        disposition: str | None = None,
+    ) -> None:
+        """Send a UTF-8 text, CSV, or HTML response."""
+        body = text.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        if disposition:
+            self.send_header("Content-Disposition", disposition)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def _handle_history(self, query: dict[str, list[str]]) -> None:
         """Serve paginated, filtered SQLite history records."""

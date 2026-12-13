@@ -198,9 +198,26 @@
       </section>
 
       <section class="page-view" id="page-dashboard">
-        <div class="card placeholder-card">
-          <h3 class="card-title">Dashboard</h3>
-          <p>Aggregate SQLite statistics, win-rate charts, and summary cards are coming in a later stage (Stage 9).</p>
+        <div class="dash-header">
+          <button type="button" class="btn btn-primary" id="dash-refresh-btn">Refresh Dashboard</button>
+        </div>
+        <div class="winner-banner" id="dash-empty" hidden>No finished games recorded yet. Play a game in Game Arena to populate SQLite analytics.</div>
+        <div class="dash-cards">
+          <div class="metric-box"><div class="metric-label">Total Games</div><div class="metric-value accent" id="d-total">0</div></div>
+          <div class="metric-box"><div class="metric-label">Win Rate</div><div class="metric-value" id="d-winrate">0%</div></div>
+          <div class="metric-box"><div class="metric-label">Best Score</div><div class="metric-value accent" id="d-best-score">0</div></div>
+          <div class="metric-box"><div class="metric-label">Best Algorithm</div><div class="metric-value" id="d-best-algo">—</div></div>
+          <div class="metric-box"><div class="metric-label">Avg Nodes Explored</div><div class="metric-value" id="d-avg-nodes">0</div></div>
+        </div>
+        <div class="dash-charts">
+          <section class="card">
+            <h3 class="card-title">Score &amp; Food Over Time</h3>
+            <canvas id="dash-line-chart" width="520" height="260" aria-label="Games Over Time Chart"></canvas>
+          </section>
+          <section class="card">
+            <h3 class="card-title">Per-Algorithm Average Score</h3>
+            <canvas id="dash-bar-chart" width="520" height="260" aria-label="Per-Algorithm Bar Chart"></canvas>
+          </section>
         </div>
       </section>
 
@@ -464,23 +481,100 @@
       </section>
 
       <section class="page-view" id="page-history">
-        <div class="card placeholder-card">
-          <h3 class="card-title">Replay &amp; History</h3>
-          <p>Searchable game history table and replay timeline theatre are coming in a later stage (Stage 9).</p>
+        <div class="history-layout">
+          <section class="card">
+            <h3 class="card-title">Game History (SQLite)</h3>
+            <div class="inline-controls" style="margin-bottom:12px;">
+              <label class="mini-field"><span>Search</span><input type="text" id="hist-search" placeholder="algo / seed..." /></label>
+              <label class="mini-field"><span>Algorithm</span>
+                <select id="hist-algo">
+                  <option value="">All</option>
+                  <option value="bfs">BFS</option>
+                  <option value="dfs">DFS</option>
+                  <option value="ucs">UCS</option>
+                  <option value="greedy">Greedy</option>
+                  <option value="astar">A*</option>
+                  <option value="random">Random</option>
+                </select>
+              </label>
+              <label class="mini-field"><span>Mode</span>
+                <select id="hist-mode">
+                  <option value="">All</option>
+                  <option value="ai">AI</option>
+                  <option value="manual">Manual</option>
+                </select>
+              </label>
+              <label class="mini-field"><span>Sort</span>
+                <select id="hist-sort">
+                  <option value="id">Newest</option>
+                  <option value="score">Score</option>
+                  <option value="food_collected">Food</option>
+                  <option value="steps">Steps</option>
+                </select>
+              </label>
+              <label class="mini-field"><span>Order</span>
+                <select id="hist-order">
+                  <option value="DESC">DESC</option>
+                  <option value="ASC">ASC</option>
+                </select>
+              </label>
+              <button type="button" class="btn btn-primary" id="hist-search-btn">Filter</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr><th>ID</th><th>Algo</th><th>Mode</th><th>Score</th><th>Food</th><th>Steps</th><th>Result</th><th>Actions</th></tr>
+                </thead>
+                <tbody id="hist-table-body">
+                  <tr><td colspan="8" class="muted-cell">Loading history...</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="pagination-bar">
+              <button type="button" class="btn" id="hist-prev">Prev</button>
+              <span class="mono" id="hist-page-info">Page 1</span>
+              <button type="button" class="btn" id="hist-next">Next</button>
+            </div>
+          </section>
+
+          <section class="card board-wrap">
+            <h3 class="card-title" style="width:100%;">Replay Theatre <span class="mono" id="replay-meta">Select a game</span></h3>
+            <canvas id="replay-canvas" width="420" height="420" aria-label="Replay Theatre Board"></canvas>
+            <div class="xray-bar">
+              <button type="button" class="btn btn-primary" id="replay-play" disabled>▶ Play</button>
+              <button type="button" class="btn" id="replay-step" disabled>Step ▶</button>
+              <button type="button" class="btn" id="replay-restart" disabled>Restart</button>
+              <input type="range" id="replay-scrubber" min="0" max="0" value="0" aria-label="Replay Timeline" />
+              <span class="xray-counter" id="replay-counter">0 / 0</span>
+            </div>
+            <div class="inline-controls" style="width:100%; justify-content:space-between;">
+              <label class="toggle-item"><span>Speed (ms):</span><input type="range" id="replay-speed" min="30" max="300" step="10" value="90" style="width:130px;" /><span class="mono" id="replay-speed-val">90 ms</span></label>
+            </div>
+          </section>
         </div>
       </section>
 
       <section class="page-view" id="page-leaderboard">
-        <div class="card placeholder-card">
-          <h3 class="card-title">Leaderboard</h3>
-          <p>Highest score, most food, longest survival, and algorithm rankings are coming in a later stage (Stage 9).</p>
+        <div class="dash-header">
+          <button type="button" class="btn btn-primary" id="lb-refresh-btn">Refresh Leaderboard</button>
+        </div>
+        <div class="lb-grid">
+          <section class="card"><h3 class="card-title">Highest Score</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>#</th><th>Algo</th><th>Mode</th><th>Score</th><th>Food</th></tr></thead><tbody id="lb-score"></tbody></table></div></section>
+          <section class="card"><h3 class="card-title">Most Food</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>#</th><th>Algo</th><th>Mode</th><th>Food</th><th>Score</th></tr></thead><tbody id="lb-food"></tbody></table></div></section>
+          <section class="card"><h3 class="card-title">Longest Survival</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>#</th><th>Algo</th><th>Steps</th><th>Score</th><th>Result</th></tr></thead><tbody id="lb-survival"></tbody></table></div></section>
+          <section class="card"><h3 class="card-title">Best Algorithm</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>Algo</th><th>Games</th><th>Avg Score</th><th>Best</th><th>Avg Food</th></tr></thead><tbody id="lb-algo"></tbody></table></div></section>
+          <section class="card"><h3 class="card-title">Human vs AI</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>Mode</th><th>Games</th><th>Avg Score</th><th>Best</th><th>Avg Food</th></tr></thead><tbody id="lb-hva"></tbody></table></div></section>
         </div>
       </section>
 
       <section class="page-view" id="page-reports">
         <div class="card placeholder-card">
-          <h3 class="card-title">Reports</h3>
-          <p>CSV export and printable HTML/PDF analysis reports are coming in a later stage (Stage 9).</p>
+          <h3 class="card-title">Reports &amp; Data Export</h3>
+          <p>Export all recorded SQLite games to CSV or open a clean print-friendly HTML report for Print &rarr; Save as PDF.</p>
+          <div class="inline-controls">
+            <button type="button" class="btn btn-primary" id="rep-export-csv">Export CSV (/api/export.csv)</button>
+            <button type="button" class="btn" id="rep-open-html">Open Printable Report (/api/report.html)</button>
+          </div>
         </div>
       </section>
 
@@ -497,5 +591,6 @@
   <script src="/app.js"></script>
   <script src="/editor.js"></script>
   <script src="/race.js"></script>
+  <script src="/analytics.js"></script>
 </body>
 </html>

@@ -334,3 +334,107 @@ class Database:
                 "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
             ).fetchall()
         return sorted(str(r["name"]) for r in rows)
+
+    def get_analytics(self) -> dict[str, Any]:
+        """Compute aggregate dashboard statistics directly from SQLite."""
+        with self._lock, closing(self._connect()) as conn:
+            summary = conn.execute(
+                """
+                SELECT
+                    COUNT(*) AS total_games,
+                    COALESCE(MAX(score), 0) AS best_score,
+                    SUM(CASE WHEN result IN ('won', 'board_full') THEN 1 ELSE 0 END) AS wins
+                FROM games
+                """
+            ).fetchone()
+            nodes_row = conn.execute(
+                "SELECT COALESCE(AVG(nodes_explored), 0.0) AS avg_nodes FROM runs"
+            ).fetchone()
+            algo_rows = conn.execute(
+                """
+                SELECT
+                    g.algorithm AS algorithm,
+                    COUNT(*) AS games,
+                    ROUND(AVG(g.score), 2) AS avg_score,
+                    ROUND(AVG(g.food_collected), 2) AS avg_food,
+                    ROUND(AVG(g.steps), 2) AS avg_steps,
+                    ROUND(100.0 * SUM(CASE WHEN g.result IN ('won', 'board_full') THEN 1 ELSE 0 END) / COUNT(*), 1) AS win_rate,
+                    ROUND(AVG(g.duration_ms), 2) AS avg_duration_ms
+                FROM games g
+                GROUP BY g.algorithm
+                ORDER BY avg_score DESC, games DESC
+                """
+            ).fetchall()
+            recent_rows = conn.execute(
+                """
+                SELECT id, created_at, algorithm, score, food_collected, steps
+                FROM games
+                ORDER BY id DESC
+                LIMIT 30
+                """
+            ).fetchall()
+
+        total = int(summary["total_games"]) if summary else 0
+        wins = int(summary["wins"] or 0) if summary else 0
+        per_algo = [dict(r) for r in algo_rows]
+        best_algo = per_algo[0]["algorithm"] if per_algo else None
+        return {
+            "total_games": total,
+            "win_rate": round((100.0 * wins / total), 1) if total > 0 else 0.0,
+            "best_score": int(summary["best_score"]) if summary else 0,
+            "best_algorithm": best_algo,
+            "avg_nodes_explored": round(float(nodes_row["avg_nodes"]), 2) if nodes_row else 0.0,
+            "per_algorithm": per_algo,
+            "games_over_time": [dict(r) for r in reversed(recent_rows)],
+        }
+
+    def get_leaderboard(self) -> dict[str, Any]:
+        """Return the five SQLite-backed leaderboard rankings."""
+        with self._lock, closing(self._connect()) as conn:
+            top_score = conn.execute(
+                "SELECT id, algorithm, mode, score, food_collected, steps, result, created_at "
+                "FROM games ORDER BY score DESC, food_collected DESC, id DESC LIMIT 10"
+            ).fetchall()
+            top_food = conn.execute(
+                "SELECT id, algorithm, mode, score, food_collected, steps, result, created_at "
+                "FROM games ORDER BY food_collected DESC, score DESC, id DESC LIMIT 10"
+            ).fetchall()
+            top_survival = conn.execute(
+                "SELECT id, algorithm, mode, score, food_collected, steps, result, created_at "
+                "FROM games ORDER BY steps DESC, score DESC, id DESC LIMIT 10"
+            ).fetchall()
+            best_algo = conn.execute(
+                """
+                SELECT algorithm, COUNT(*) AS games, ROUND(AVG(score), 2) AS avg_score,
+                       MAX(score) AS best_score, ROUND(AVG(food_collected), 2) AS avg_food
+                FROM games
+                GROUP BY algorithm
+                ORDER BY avg_score DESC, best_score DESC
+                """
+            ).fetchall()
+            human_vs_ai = conn.execute(
+                """
+                SELECT mode, COUNT(*) AS games, ROUND(AVG(score), 2) AS avg_score,
+                       MAX(score) AS best_score, ROUND(AVG(food_collected), 2) AS avg_food,
+                       ROUND(AVG(steps), 2) AS avg_steps
+                FROM games
+                GROUP BY mode
+                ORDER BY mode ASC
+                """
+            ).fetchall()
+        return {
+            "highest_score": [dict(r) for r in top_score],
+            "most_food": [dict(r) for r in top_food],
+            "longest_survival": [dict(r) for r in top_survival],
+            "best_algorithm": [dict(r) for r in best_algo],
+            "human_vs_ai": [dict(r) for r in human_vs_ai],
+        }
+
+    def export_all_games(self) -> list[dict[str, Any]]:
+        """Return all games ordered newest first for CSV/HTML reporting."""
+        with self._lock, closing(self._connect()) as conn:
+            rows = conn.execute(
+                "SELECT id, created_at, mode, algorithm, seed, score, food_collected, steps, result, duration_ms "
+                "FROM games ORDER BY id DESC"
+            ).fetchall()
+        return [dict(r) for r in rows]
