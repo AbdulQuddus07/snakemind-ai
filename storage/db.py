@@ -273,6 +273,60 @@ class Database:
                 cur = conn.execute("DELETE FROM games WHERE id = ?", (game_id,))
                 return cur.rowcount > 0
 
+    def save_preset(self, name: str, config: dict[str, Any]) -> dict[str, Any]:
+        """Insert or update a named board preset and return the stored record."""
+        clean_name = name.strip()
+        if not clean_name:
+            raise ValueError("Preset name cannot be empty.")
+        created_at = _utc_now()
+        config_json = json.dumps(config, sort_keys=True)
+        with self._lock, closing(self._connect()) as conn:
+            with conn:
+                conn.execute(
+                    """
+                    INSERT INTO presets (name, config_json, created_at)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(name) DO UPDATE SET
+                        config_json = excluded.config_json,
+                        created_at = excluded.created_at
+                    """,
+                    (clean_name, config_json, created_at),
+                )
+                row = conn.execute(
+                    "SELECT * FROM presets WHERE name = ?", (clean_name,)
+                ).fetchone()
+        assert row is not None
+        return self._row_to_preset(row)
+
+    def list_presets(self) -> list[dict[str, Any]]:
+        """Return all saved board presets ordered newest first."""
+        with self._lock, closing(self._connect()) as conn:
+            rows = conn.execute(
+                "SELECT * FROM presets ORDER BY id DESC"
+            ).fetchall()
+        return [self._row_to_preset(row) for row in rows]
+
+    def get_preset(self, preset_id: int) -> dict[str, Any] | None:
+        """Return a single preset by id, or None if not found."""
+        with self._lock, closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT * FROM presets WHERE id = ?", (preset_id,)
+            ).fetchone()
+        return self._row_to_preset(row) if row is not None else None
+
+    def delete_preset(self, preset_id: int) -> bool:
+        """Delete a preset by id; return True if a row was removed."""
+        with self._lock, closing(self._connect()) as conn:
+            with conn:
+                cur = conn.execute("DELETE FROM presets WHERE id = ?", (preset_id,))
+                return cur.rowcount > 0
+
+    def _row_to_preset(self, row: sqlite3.Row) -> dict[str, Any]:
+        """Convert a presets table row into a JSON-friendly dictionary."""
+        item = dict(row)
+        item["config"] = json.loads(item.pop("config_json"))
+        return item
+
     def list_tables(self) -> list[str]:
         """Return existing user table names in the database."""
         with self._lock, closing(self._connect()) as conn:

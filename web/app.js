@@ -701,6 +701,8 @@ function updateWhyPanel() {
     .join("");
 }
 
+const snapshotListeners = [];
+
 function renderSnapshot(data) {
   latestSnapshot = data;
   updateStatusBadge(data);
@@ -709,18 +711,27 @@ function renderSnapshot(data) {
   updateNoticeFromState(data);
   syncXrayFromSnapshot(data);
   renderXrayDependentViews();
+  for (const fn of snapshotListeners) fn(data);
+}
+
+function navigateTo(target) {
+  const buttons = document.querySelectorAll(".nav-btn");
+  const pages = document.querySelectorAll(".page-view");
+  buttons.forEach((b) => {
+    const isActive = b.dataset.page === target;
+    b.classList.toggle("active", isActive);
+    if (isActive) el.pageTitle.textContent = b.textContent;
+  });
+  pages.forEach((p) => p.classList.toggle("active", p.id === `page-${target}`));
+  if (target === "editor" && latestSnapshot) {
+    for (const fn of snapshotListeners) fn(latestSnapshot);
+  }
 }
 
 function bindNavigation() {
   const buttons = document.querySelectorAll(".nav-btn");
-  const pages = document.querySelectorAll(".page-view");
   buttons.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const target = btn.dataset.page;
-      buttons.forEach((b) => b.classList.toggle("active", b === btn));
-      pages.forEach((p) => p.classList.toggle("active", p.id === `page-${target}`));
-      el.pageTitle.textContent = btn.textContent;
-    });
+    btn.addEventListener("click", () => navigateTo(btn.dataset.page));
   });
 }
 
@@ -847,8 +858,32 @@ function bindKeyboardShortcuts() {
   });
 }
 
+async function applySharedSeedFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  if (!params.has("seed")) return;
+  const payload = { seed: Number(params.get("seed")) };
+  if (params.has("width")) payload.width = Number(params.get("width"));
+  if (params.has("height")) payload.height = Number(params.get("height"));
+  if (params.has("obstacle_density")) payload.obstacle_density = Number(params.get("obstacle_density"));
+  if (params.has("food_count")) payload.food_count = Number(params.get("food_count"));
+  await apiPost("/api/new", payload);
+}
+
+window.SnakeApp = {
+  apiPost,
+  applySnapshot: renderSnapshot,
+  drawGrid,
+  drawObstaclesAndFood,
+  drawSnake,
+  navigateTo,
+  getSnapshot: () => latestSnapshot,
+  onSnapshot: (fn) => snapshotListeners.push(fn),
+};
+
 bindNavigation();
 bindControls();
 bindKeyboardShortcuts();
-fetchState();
-connectStream();
+applySharedSeedFromUrl().then(() => {
+  fetchState();
+  connectStream();
+});

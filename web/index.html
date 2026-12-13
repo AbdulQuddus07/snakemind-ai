@@ -205,9 +205,90 @@
       </section>
 
       <section class="page-view" id="page-editor">
-        <div class="card placeholder-card">
-          <h3 class="card-title">Level Editor</h3>
-          <p>Drag-and-drop board designer, presets, and seed sharing are coming in a later stage (Stage 7).</p>
+        <div class="arena-layout">
+          <div class="card board-wrap">
+            <div class="editor-toolbar" role="toolbar" aria-label="Editor Toolbox">
+              <button type="button" class="btn tool-btn active" data-tool="wall" id="tool-wall">Wall</button>
+              <button type="button" class="btn tool-btn" data-tool="food" id="tool-food">Food</button>
+              <button type="button" class="btn tool-btn" data-tool="snake" id="tool-snake">Snake Head</button>
+              <button type="button" class="btn tool-btn" data-tool="erase" id="tool-erase">Eraser</button>
+              <span class="mono ed-coord" id="ed-coord">Cell: —</span>
+            </div>
+            <canvas id="editor-canvas" width="580" height="580" aria-label="Level Editor Board"></canvas>
+            <div class="board-notice" id="editor-feedback">
+              Click to place · Drag walls to paint · Drag food/head to move · Click head to rotate · Right-click to erase
+            </div>
+          </div>
+
+          <div class="side-stack">
+            <section class="card">
+              <h3 class="card-title">Board Actions</h3>
+              <div class="btn-grid">
+                <button type="button" class="btn btn-primary" id="ed-random">Random Board</button>
+                <button type="button" class="btn btn-danger" id="ed-clear">Clear</button>
+                <button type="button" class="btn" id="ed-play-arena">Play in Arena</button>
+              </div>
+              <div class="preset-row">
+                <input type="text" id="ed-preset-name" placeholder="Preset name..." aria-label="Preset Name" />
+                <button type="button" class="btn btn-primary" id="ed-save-preset">Save Preset</button>
+              </div>
+              <div class="preset-row">
+                <select id="ed-preset-select" aria-label="Saved Presets">
+                  <option value="">No presets saved</option>
+                </select>
+                <button type="button" class="btn" id="ed-load-preset">Load Preset</button>
+                <button type="button" class="btn btn-danger" id="ed-delete-preset" title="Delete Preset">Del</button>
+              </div>
+              <div class="preset-row">
+                <input type="text" id="ed-share-output" readonly placeholder="Click Share Seed for link..." aria-label="Shared Seed Link" />
+                <button type="button" class="btn" id="ed-share-seed">Share Seed</button>
+              </div>
+            </section>
+
+            <section class="card">
+              <h3 class="card-title">Rule &amp; Grid Settings</h3>
+              <div class="rules-grid">
+                <label class="field">
+                  <span class="field-label">Grid Width</span>
+                  <input type="number" id="ed-width" min="4" max="35" value="20" />
+                </label>
+                <label class="field">
+                  <span class="field-label">Grid Height</span>
+                  <input type="number" id="ed-height" min="4" max="35" value="20" />
+                </label>
+                <label class="field">
+                  <span class="field-label">Seed</span>
+                  <input type="number" id="ed-seed" placeholder="Auto" />
+                </label>
+                <label class="field">
+                  <span class="field-label">Max Steps</span>
+                  <input type="number" id="ed-max-steps" min="1" placeholder="Unlimited" />
+                </label>
+                <label class="field">
+                  <span class="field-label">Food Count</span>
+                  <input type="number" id="ed-food-count" min="1" max="15" value="1" />
+                </label>
+                <label class="field">
+                  <span class="field-label">Speed (ms)</span>
+                  <input type="number" id="ed-speed" min="20" max="500" step="10" value="120" />
+                </label>
+              </div>
+              <div class="field" style="margin-top:10px;">
+                <label class="field-label" for="ed-obs-density">
+                  <span>Obstacle Density</span>
+                  <span class="mono" id="ed-obs-val">0%</span>
+                </label>
+                <input type="range" id="ed-obs-density" min="0" max="40" step="5" value="0" />
+              </div>
+              <div class="toggle-list" style="margin-bottom:12px;">
+                <label class="toggle-item"><input type="checkbox" id="ed-wall-col" checked /><span>Wall Collision</span></label>
+                <label class="toggle-item"><input type="checkbox" id="ed-obs-col" checked /><span>Obstacle Collision</span></label>
+                <label class="toggle-item"><input type="checkbox" id="ed-self-col" checked /><span>Self Collision</span></label>
+                <label class="toggle-item"><input type="checkbox" id="ed-respawn" checked /><span>Respawn Food</span></label>
+              </div>
+              <button type="button" class="btn btn-primary" id="ed-apply-rules" style="width:100%;">Apply Settings / Rebuild Grid</button>
+            </section>
+          </div>
         </div>
       </section>
 
@@ -257,5 +338,6 @@
 
   <div id="cell-tooltip" class="cell-tooltip" hidden></div>
   <script src="/app.js"></script>
+  <script src="/editor.js"></script>
 </body>
 </html>

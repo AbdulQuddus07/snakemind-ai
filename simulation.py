@@ -400,20 +400,91 @@ class SimulationController:
         return self.snapshot()
 
     def place(self, payload: dict[str, Any]) -> dict[str, Any]:
-        """Place or erase food, obstacles, or snake head with Stage 1 validation."""
-        with self._lock:
-            kind = str(payload.get("type") or payload.get("kind") or "").lower()
-            if kind == "direction":
+        """Place, move, rotate, clear, or erase board items with Stage 1 validation."""
+        kind = str(payload.get("type") or payload.get("kind") or "").lower()
+        if kind == "direction":
+            with self._lock:
                 self.engine.set_direction(str(payload["direction"]).upper())
-            elif kind == "snake" and "snake" in payload:
-                pts = self._parse_points(payload["snake"]) or []
-                direction = str(payload["direction"]).upper() if payload.get("direction") else None
-                self.engine.place_snake(pts, direction=direction)
-            else:
-                pt = (int(payload["x"]), int(payload["y"]))
-                self._apply_cell_place(kind, pt, payload)
+            self._notify_listeners()
+            return self.snapshot()
+        if self._running:
+            self.stop()
+        with self._lock:
+            self._apply_editor_action(kind, payload)
         self._notify_listeners()
         return self.snapshot()
+
+    def _apply_editor_action(self, kind: str, payload: dict[str, Any]) -> None:
+        """Execute a validated board mutation while simulation is stopped."""
+        if kind == "rotate_head":
+            self._rotate_head_locked()
+        elif kind == "clear":
+            self._clear_board_locked()
+        elif kind == "move_food":
+            src = (int(payload["from_x"]), int(payload["from_y"]))
+            dst = (int(payload["to_x"]), int(payload["to_y"]))
+            if src not in self.engine.state.food:
+                raise ValueError(f"No food at {src} to move.")
+            if src != dst:
+                self.engine.validate_food_placement(dst)
+                self.engine.remove_food(src)
+                self.engine.place_food(dst)
+        elif kind == "move_snake":
+            dst = (int(payload["to_x"]), int(payload["to_y"]))
+            self.engine.validate_snake_placement([dst])
+            self.engine.place_snake([dst])
+        elif kind == "snake" and "snake" in payload:
+            pts = self._parse_points(payload["snake"]) or []
+            direction = str(payload["direction"]).upper() if payload.get("direction") else None
+            self.engine.place_snake(pts, direction=direction)
+        else:
+            pt = (int(payload["x"]), int(payload["y"]))
+            self._apply_cell_place(kind, pt, payload)
+
+    def _rotate_head_locked(self) -> None:
+        """Cycle head direction clockwise (UP->RIGHT->DOWN->LEFT), avoiding neck."""
+        order = ("UP", "RIGHT", "DOWN", "LEFT")
+        state = self.engine.state
+        idx = order.index(state.direction) if state.direction in order else 0
+        has_neck = len(state.snake) > 1 and self.engine.config.self_collision
+        for offset in range(1, 5):
+            cand = order[(idx + offset) % 4]
+            dx, dy = DIRECTIONS[cand]
+            nxt = (state.head[0] + dx, state.head[1] + dy)
+            if has_neck and nxt == state.snake[1]:
+                continue
+            state.direction = cand
+            return
+
+    def _clear_board_locked(self) -> None:
+        """Remove all walls and food and reset progress counters cleanly."""
+        state = self.engine.state
+        state.obstacles.clear()
+        state.food.clear()
+        state.score = 0
+        state.food_collected = 0
+        state.steps = 0
+        state.pending_growth = 0
+        state.game_over = False
+        state.won = False
+        state.termination_reason = None
+        self._reset_tracking()
+
+    def export_preset_config(self) -> dict[str, Any]:
+        """Return full board and rule configuration suitable for saving as a preset."""
+        with self._lock:
+            state = self.engine.state
+            return {
+                **self.engine.config.to_dict(),
+                "mode": self.mode,
+                "algorithm": self.algorithm,
+                "heuristic": self.heuristic,
+                "safety_enabled": self.safety_enabled,
+                "speed_ms": self.speed_ms,
+                "snake": [list(pt) for pt in state.snake],
+                "food": [list(pt) for pt in state.food],
+                "obstacles": [list(pt) for pt in sorted(state.obstacles)],
+            }
 
     def _apply_cell_place(
         self, kind: str, pt: Point, payload: dict[str, Any]

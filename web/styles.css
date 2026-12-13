@@ -571,6 +571,74 @@ kbd {
   margin-bottom: 3px;
 }
 
+/* Stage 7: Level Editor */
+.editor-toolbar {
+  width: 100%;
+  max-width: 580px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tool-btn.active {
+  background: var(--green-soft);
+  border-color: var(--green);
+  color: var(--green);
+  box-shadow: 0 0 12px rgba(57, 255, 20, 0.24);
+}
+
+.ed-coord {
+  margin-left: auto;
+  font-size: 0.8rem;
+  color: var(--blue);
+}
+
+#editor-canvas {
+  width: 100%;
+  max-width: 580px;
+  aspect-ratio: 1 / 1;
+  background: #070b16;
+  border: 1px solid #2b3f6b;
+  border-radius: 10px;
+  box-shadow: 0 0 24px rgba(56, 189, 248, 0.12);
+  cursor: crosshair;
+  display: block;
+}
+
+.preset-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.preset-row input,
+.preset-row select,
+.rules-grid input {
+  background: #0b1224;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 0.84rem;
+}
+
+.preset-row input,
+.preset-row select {
+  flex: 1;
+  min-width: 0;
+}
+
+.rules-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.rules-grid .field {
+  margin-bottom: 0;
+}
+
 @media (max-width: 980px) {
   body {
     flex-direction: column;

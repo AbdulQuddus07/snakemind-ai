@@ -62,6 +62,8 @@ class SnakeMindHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.OK, self.server.controller.snapshot())
         elif path == "/api/history":
             self._handle_history(parse_qs(parsed.query))
+        elif path == "/api/presets":
+            self._send_json(HTTPStatus.OK, {"presets": self.server.db.list_presets()})
         elif path == "/api/stream":
             self._handle_stream()
         elif path.startswith("/api/"):
@@ -83,6 +85,9 @@ class SnakeMindHandler(BaseHTTPRequestHandler):
             "/api/reset": lambda _p: self.server.controller.reset(),
             "/api/config": self.server.controller.update_config,
             "/api/place": self.server.controller.place,
+            "/api/presets": self._handle_save_preset,
+            "/api/presets/load": self._handle_load_preset,
+            "/api/presets/delete": self._handle_delete_preset,
         }
         handler = routes.get(path)
         if handler is None:
@@ -97,6 +102,29 @@ class SnakeMindHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.OK, result)
         except (ValueError, KeyError, TypeError) as exc:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+
+    def _handle_save_preset(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Save current board and rules as a named SQLite preset."""
+        name = str(payload.get("name", ""))
+        cfg = self.server.controller.export_preset_config()
+        preset = self.server.db.save_preset(name, cfg)
+        return {"preset": preset, "presets": self.server.db.list_presets()}
+
+    def _handle_load_preset(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Load a saved SQLite preset into the active game controller."""
+        preset_id = int(payload["id"])
+        preset = self.server.db.get_preset(preset_id)
+        if preset is None:
+            raise ValueError(f"Preset {preset_id} not found.")
+        return self.server.controller.new_game(preset["config"])
+
+    def _handle_delete_preset(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Delete a saved preset by ID."""
+        preset_id = int(payload["id"])
+        deleted = self.server.db.delete_preset(preset_id)
+        if not deleted:
+            raise ValueError(f"Preset {preset_id} not found.")
+        return {"deleted": True, "presets": self.server.db.list_presets()}
 
     def _handle_history(self, query: dict[str, list[str]]) -> None:
         """Serve paginated, filtered SQLite history records."""
