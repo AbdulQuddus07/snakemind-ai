@@ -38,11 +38,8 @@ def _blocked_body(state: GameState, config: GameConfig | None) -> set[Point]:
     """Return snake body segments that block movement during static search."""
     if config is not None and not config.self_collision:
         return set()
-    # Tail vacates on the next step unless growth is pending; neck stays blocked.
-    body = set(state.snake[:-1]) if state.pending_growth == 0 else set(state.snake)
-    if len(state.snake) > 1:
-        body.add(state.snake[1])
-    return body
+    # Tail vacates on the next step unless growth is pending.
+    return set(state.snake[:-1]) if state.pending_growth == 0 else set(state.snake)
 
 
 def get_neighbors(
@@ -71,6 +68,13 @@ def get_neighbors(
         elif not (0 <= nx < state.width and 0 <= ny < state.height):
             continue
         nxt = (nx, ny)
+        if (
+            pos == state.head
+            and len(state.snake) > 1
+            and (config is None or config.self_collision)
+            and nxt == state.snake[1]
+        ):
+            continue
         if check_obstacles and nxt in state.obstacles:
             continue
         if nxt in body:
