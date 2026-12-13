@@ -90,6 +90,8 @@ const el = {
   btnModeAi: document.getElementById("btn-mode-ai"),
   btnModeManual: document.getElementById("btn-mode-manual"),
   algoSelect: document.getElementById("algo-select"),
+  heurSelect: document.getElementById("heuristic-select"),
+  toggleSafety: document.getElementById("toggle-safety"),
   speedSlider: document.getElementById("speed-slider"),
   speedValue: document.getElementById("speed-value"),
   toggleExplored: document.getElementById("toggle-explored"),
@@ -219,6 +221,8 @@ function updateControls(data) {
   el.btnModeAi.classList.toggle("active", mode === "ai");
   el.btnModeManual.classList.toggle("active", mode === "manual");
   el.algoSelect.value = algorithm;
+  if (el.heurSelect && data.heuristic) el.heurSelect.value = data.heuristic;
+  if (el.toggleSafety) el.toggleSafety.checked = Boolean(data.safety_enabled);
   el.speedSlider.value = String(speed_ms);
   el.speedValue.textContent = `${speed_ms} ms`;
 }
@@ -931,6 +935,16 @@ function bindControls() {
   el.algoSelect.addEventListener("change", () => {
     apiPost("/api/config", { algorithm: el.algoSelect.value });
   });
+  if (el.heurSelect) {
+    el.heurSelect.addEventListener("change", () => {
+      apiPost("/api/config", { heuristic: el.heurSelect.value });
+    });
+  }
+  if (el.toggleSafety) {
+    el.toggleSafety.addEventListener("change", () => {
+      apiPost("/api/config", { safety_enabled: el.toggleSafety.checked });
+    });
+  }
   el.speedSlider.addEventListener("input", () => {
     el.speedValue.textContent = `${el.speedSlider.value} ms`;
   });
@@ -1043,6 +1057,16 @@ function bindKeyboardShortcuts() {
     } else if (lower === "r") {
       evt.preventDefault();
       apiPost("/api/restart");
+    } else if (lower === "v") {
+      evt.preventDefault();
+      const nextVis = !(uiPrefs.showExplored && uiPrefs.showPath && uiPrefs.showFrontier);
+      uiPrefs.showExplored = nextVis;
+      uiPrefs.showPath = nextVis;
+      uiPrefs.showFrontier = nextVis;
+      el.toggleExplored.checked = nextVis;
+      el.togglePath.checked = nextVis;
+      el.toggleFrontier.checked = nextVis;
+      renderXrayDependentViews();
     } else if (lower === "h") {
       evt.preventDefault();
       uiPrefs.heatmap = !uiPrefs.heatmap;

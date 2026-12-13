@@ -101,6 +101,22 @@
                 </select>
               </div>
               <div class="field">
+                <label class="field-label" for="heuristic-select">
+                  <span>Heuristic (Greedy / A*)</span>
+                </label>
+                <select id="heuristic-select">
+                  <option value="manhattan">Manhattan (Default)</option>
+                  <option value="euclidean">Euclidean</option>
+                  <option value="chebyshev">Chebyshev</option>
+                </select>
+              </div>
+              <div class="field">
+                <label class="toggle-item">
+                  <input type="checkbox" id="toggle-safety" checked />
+                  <span>Safety Brain (Virtual Tail Check)</span>
+                </label>
+              </div>
+              <div class="field">
                 <label class="field-label" for="speed-slider">
                   <span>Step Interval</span>
                   <span class="mono" id="speed-value">120 ms</span>
@@ -190,6 +206,7 @@
                 <span><kbd>Space</kbd> Start / Pause</span>
                 <span><kbd>S</kbd> Step</span>
                 <span><kbd>R</kbd> Restart</span>
+                <span><kbd>V</kbd> Overlays</span>
                 <span><kbd>H</kbd> Heatmap</span>
                 <span><kbd>P</kbd> Presentation</span>
                 <span><kbd>1</kbd>–<kbd>6</kbd> Algorithm</span>
@@ -531,6 +548,17 @@
                   <option value="">All</option>
                   <option value="ai">AI</option>
                   <option value="manual">Manual</option>
+                </select>
+              </label>
+              <label class="mini-field"><span>Result</span>
+                <select id="hist-result">
+                  <option value="">All</option>
+                  <option value="won">Won</option>
+                  <option value="board_full">Board Full</option>
+                  <option value="max_steps">Max Steps</option>
+                  <option value="wall_collision">Wall Crash</option>
+                  <option value="obstacle_collision">Obstacle Crash</option>
+                  <option value="self_collision">Self Crash</option>
                 </select>
               </label>
               <label class="mini-field"><span>Sort</span>

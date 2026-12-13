@@ -30,6 +30,7 @@
     hSearch: document.getElementById("hist-search"),
     hAlgo: document.getElementById("hist-algo"),
     hMode: document.getElementById("hist-mode"),
+    hResult: document.getElementById("hist-result"),
     hSort: document.getElementById("hist-sort"),
     hOrder: document.getElementById("hist-order"),
     hBtn: document.getElementById("hist-search-btn"),
@@ -199,6 +200,7 @@
     if (el.hSearch.value.trim()) params.set("search", el.hSearch.value.trim());
     if (el.hAlgo.value) params.set("algorithm", el.hAlgo.value);
     if (el.hMode.value) params.set("mode", el.hMode.value);
+    if (el.hResult && el.hResult.value) params.set("result", el.hResult.value);
 
     const res = await fetch(`/api/history?${params.toString()}`, { cache: "no-store" });
     if (!res.ok) return;

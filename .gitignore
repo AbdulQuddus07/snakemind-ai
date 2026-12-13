@@ -1,6 +1,27 @@
-﻿__pycache__/
-*.pyc
-*.db
+﻿# Python
+__pycache__/
+*.py[cod]
+*$py.class
 .venv/
+venv/
+
+# Local SQLite runtime database
+data/*.db
+data/*.db-journal
+data/*.db-wal
+
+# OS / Editor junk
 .DS_Store
-.agents/skills/
+Thumbs.db
+desktop.ini
+*.log
+*.tmp
+*.temp
+*.swp
+.env
+
+# Agent skills (local only)
+.agents/
+
+# Any SQLite database
+*.db

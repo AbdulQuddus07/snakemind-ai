@@ -63,6 +63,9 @@ CREATE TABLE IF NOT EXISTS achievements (
     name TEXT NOT NULL UNIQUE,
     unlocked_at TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS idx_runs_game_id ON runs(game_id);
+CREATE INDEX IF NOT EXISTS idx_events_game_id ON events(game_id);
+CREATE INDEX IF NOT EXISTS idx_games_algo_score ON games(algorithm, score DESC);
 """
 
 

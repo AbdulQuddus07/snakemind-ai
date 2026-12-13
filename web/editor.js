@@ -148,13 +148,20 @@
       if (!res.ok) return;
       const data = await res.json();
       const presets = data.presets || [];
+      ed.presetSelect.innerHTML = "";
       if (!presets.length) {
-        ed.presetSelect.innerHTML = '<option value="">No presets saved</option>';
+        const emptyOpt = document.createElement("option");
+        emptyOpt.value = "";
+        emptyOpt.textContent = "No presets saved";
+        ed.presetSelect.appendChild(emptyOpt);
         return;
       }
-      ed.presetSelect.innerHTML = presets
-        .map((p) => `<option value="${p.id}">${p.name} (${p.config.width}x${p.config.height})</option>`)
-        .join("");
+      presets.forEach((p) => {
+        const opt = document.createElement("option");
+        opt.value = String(p.id);
+        opt.textContent = `${p.name} (${p.config.width}x${p.config.height})`;
+        ed.presetSelect.appendChild(opt);
+      });
     } catch (_err) {
       // Ignore transient refresh failure.
     }
