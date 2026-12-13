@@ -29,6 +29,8 @@
     <header class="topbar">
       <h2 class="topbar-title" id="page-title">Game Arena</h2>
       <div class="topbar-badges">
+        <button type="button" class="btn btn-sm" id="btn-mute" title="Toggle WebAudio Sound">Sound On</button>
+        <button type="button" class="btn btn-sm" id="btn-present" title="Presentation Mode (P)">Present (P)</button>
         <span class="pill" id="seed-pill">SEED: —</span>
         <span class="pill" id="transport-pill">CONNECTING</span>
         <span class="pill pill-online" id="status-pill">SYSTEM ONLINE</span>
@@ -189,9 +191,27 @@
                 <span><kbd>S</kbd> Step</span>
                 <span><kbd>R</kbd> Restart</span>
                 <span><kbd>H</kbd> Heatmap</span>
+                <span><kbd>P</kbd> Presentation</span>
                 <span><kbd>1</kbd>–<kbd>6</kbd> Algorithm</span>
                 <span><kbd>Arrows</kbd> / <kbd>WASD</kbd> Manual Steer</span>
               </div>
+            </section>
+
+            <section class="card pres-hud" id="pres-hud">
+              <div class="pres-head">
+                <div>
+                  <div class="metric-label">ACTIVE ALGORITHM</div>
+                  <div class="pres-algo" id="pres-algo-name">A* SEARCH</div>
+                </div>
+                <button type="button" class="btn btn-danger" id="btn-exit-present">Exit (P)</button>
+              </div>
+              <div class="pres-stats">
+                <div class="metric-box"><div class="metric-label">Score</div><div class="pres-val accent" id="p-score">0</div></div>
+                <div class="metric-box"><div class="metric-label">Food</div><div class="pres-val" id="p-food">0</div></div>
+                <div class="metric-box"><div class="metric-label">Steps</div><div class="pres-val" id="p-steps">0</div></div>
+                <div class="metric-box"><div class="metric-label">Nodes</div><div class="pres-val" id="p-nodes">0</div></div>
+              </div>
+              <div class="pres-complexity" id="pres-complexity"></div>
             </section>
           </div>
         </div>
@@ -310,9 +330,18 @@
       </section>
 
       <section class="page-view" id="page-lab">
-        <div class="card placeholder-card">
-          <h3 class="card-title">AI Lab</h3>
-          <p>Search X-ray scrubber, heatmaps, and "Why this move?" explanations are coming in a later stage (Stage 6).</p>
+        <div class="lab-layout">
+          <section class="card board-wrap">
+            <h3 class="card-title" style="width:100%;">AI Lab Live Board <span class="mono" id="lab-stats">Select an algorithm to run once</span></h3>
+            <canvas id="lab-canvas" width="440" height="440" aria-label="AI Lab Board"></canvas>
+            <div class="legend">
+              <span class="legend-item"><i class="swatch" style="background:#39ff14"></i>Head</span>
+              <span class="legend-item"><i class="swatch" style="background:#ff5533"></i>Food</span>
+              <span class="legend-item"><i class="swatch" style="background:#38bdf8"></i>Explored</span>
+              <span class="legend-item"><i class="swatch" style="background:#facc15"></i>Path</span>
+            </div>
+          </section>
+          <div class="lab-cards-grid" id="lab-cards-grid"></div>
         </div>
       </section>
 
@@ -565,6 +594,10 @@
           <section class="card"><h3 class="card-title">Best Algorithm</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>Algo</th><th>Games</th><th>Avg Score</th><th>Best</th><th>Avg Food</th></tr></thead><tbody id="lb-algo"></tbody></table></div></section>
           <section class="card"><h3 class="card-title">Human vs AI</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>Mode</th><th>Games</th><th>Avg Score</th><th>Best</th><th>Avg Food</th></tr></thead><tbody id="lb-hva"></tbody></table></div></section>
         </div>
+        <section class="card" style="margin-top:16px;">
+          <h3 class="card-title">Achievements</h3>
+          <div class="achievements-grid" id="lb-achievements"></div>
+        </section>
       </section>
 
       <section class="page-view" id="page-reports">
@@ -579,18 +612,31 @@
       </section>
 
       <section class="page-view" id="page-learn">
-        <div class="card placeholder-card">
-          <h3 class="card-title">Learn / PEAS</h3>
-          <p>Interactive PEAS mapping, state-space breakdown, and algorithm explanations are coming in a later stage (Stage 10).</p>
+        <div class="learn-layout">
+          <section class="card">
+            <h3 class="card-title">Classroom AI Concepts &rarr; SnakeMind AI</h3>
+            <div class="concept-grid" id="learn-concepts"></div>
+            <div class="concept-detail" id="learn-detail">
+              <h4 id="learn-title">Select a concept</h4>
+              <p id="learn-desc">Click any concept above to highlight where it appears on the example board.</p>
+              <div class="mono" id="learn-mapping" style="font-size:0.8rem; color:var(--blue);"></div>
+            </div>
+          </section>
+          <section class="card board-wrap">
+            <h3 class="card-title" style="width:100%;">Interactive Concept Board</h3>
+            <canvas id="learn-canvas" width="460" height="460" aria-label="Learn Concept Example Board"></canvas>
+          </section>
         </div>
       </section>
     </main>
   </div>
 
+  <div id="achievement-toast" class="achievement-toast" hidden></div>
   <div id="cell-tooltip" class="cell-tooltip" hidden></div>
   <script src="/app.js"></script>
   <script src="/editor.js"></script>
   <script src="/race.js"></script>
   <script src="/analytics.js"></script>
+  <script src="/learn.js"></script>
 </body>
 </html>

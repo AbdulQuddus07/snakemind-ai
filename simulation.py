@@ -195,6 +195,7 @@ class SimulationController:
     def snapshot(self) -> dict[str, Any]:
         """Return a thread-safe JSON-serializable snapshot of engine and status."""
         with self._lock:
+            achievements = self._db.list_achievements() if self._db is not None else []
             return {
                 "running": self._running,
                 "paused": self._paused,
@@ -208,6 +209,31 @@ class SimulationController:
                 "state": self.engine.state.to_dict(),
                 "last_search": self._last_search,
                 "last_safety": self._last_safety,
+                "achievements": achievements,
+            }
+
+    def run_lab_search(
+        self, algorithm: str, heuristic: str | None = None
+    ) -> dict[str, Any]:
+        """Execute a single search on the current board without mutating game state."""
+        algo = str(algorithm).lower()
+        if algo not in ALGORITHMS:
+            raise ValueError(f"Unknown algorithm {algorithm!r}.")
+        heur = str(heuristic or self.heuristic).lower()
+        if heur not in HEURISTICS:
+            raise ValueError(f"Unknown heuristic {heur!r}.")
+        with self._lock:
+            res = run_algorithm(
+                algo,
+                self.engine.state,
+                self.engine.config,
+                heuristic=heur,
+                seed=self.engine.seed,
+            )
+            return {
+                "state": self.engine.state.to_dict(),
+                "config": self.engine.config.to_dict(),
+                "search": _serialize_search(res),
             }
 
     def new_game(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -572,6 +598,10 @@ class SimulationController:
                 runs=self._run_logs,
                 events=self._move_log,
             )
+            if res.won:
+                self._db.unlock_achievement("First Win")
+            if res.food_collected >= 50 or self._db.get_total_food_collected() >= 50:
+                self._db.unlock_achievement("50 Food")
 
     def _plan_ai_direction(self) -> str | None:
         """Compute next direction using AI planner (with or without safety check)."""

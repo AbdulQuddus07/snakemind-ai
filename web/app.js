@@ -26,6 +26,26 @@ const uiPrefs = {
   showFrontier: true,
   heatmap: false,
   heatmapMode: "order",
+  muted: false,
+};
+
+const ALGO_COMPLEXITY = {
+  bfs: "Time: O(V + E) = O(b^d)<br>Space: O(b^d) · Complete: Yes · Optimal: Yes (unweighted)",
+  dfs: "Time: O(V + E) = O(b^m)<br>Space: O(b*m) · Complete: Yes (finite) · Optimal: No",
+  ucs: "Time: O(b^(1 + C*/e))<br>Space: O(b^(1 + C*/e)) · Complete: Yes · Optimal: Yes",
+  greedy: "Time: O(b^m) worst<br>Space: O(b^m) · Complete: Yes (visited) · Optimal: No",
+  astar: "Time: O(b^d) typical<br>Space: O(b^d) · Complete: Yes · Optimal: Yes (admissible h)",
+  random: "Time: O(1) per move<br>Space: O(1) · Complete: No · Optimal: No",
+};
+
+const fx = {
+  trail: [],
+  particles: [],
+  prevSteps: -1,
+  prevFood: -1,
+  prevGameOver: false,
+  knownAchievements: null,
+  audioCtx: null,
 };
 
 const xray = {
@@ -57,6 +77,16 @@ const el = {
   btnStep: document.getElementById("btn-step"),
   btnRestart: document.getElementById("btn-restart"),
   btnReset: document.getElementById("btn-reset"),
+  btnMute: document.getElementById("btn-mute"),
+  btnPresent: document.getElementById("btn-present"),
+  btnExitPresent: document.getElementById("btn-exit-present"),
+  presAlgo: document.getElementById("pres-algo-name"),
+  presComplexity: document.getElementById("pres-complexity"),
+  pScore: document.getElementById("p-score"),
+  pFood: document.getElementById("p-food"),
+  pSteps: document.getElementById("p-steps"),
+  pNodes: document.getElementById("p-nodes"),
+  achToast: document.getElementById("achievement-toast"),
   btnModeAi: document.getElementById("btn-mode-ai"),
   btnModeManual: document.getElementById("btn-mode-manual"),
   algoSelect: document.getElementById("algo-select"),
@@ -350,6 +380,7 @@ function drawBoard(state) {
   drawSearchOverlays(ctx, state, cellW, cellH);
   drawObstaclesAndFood(ctx, state, cellW, cellH);
   drawFinalPath(ctx, state, cellW, cellH);
+  drawArenaFx(ctx, cellW, cellH);
   drawSnake(ctx, state, cellW, cellH);
   schedulePulseIfActive();
 }
@@ -497,6 +528,137 @@ function drawFinalPath(ctx, state, cellW, cellH) {
   ctx.restore();
 }
 
+function playSound(kind) {
+  if (uiPrefs.muted) return;
+  const AudioCtor = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtor) return;
+  try {
+    if (!fx.audioCtx) fx.audioCtx = new AudioCtor();
+    const ctx = fx.audioCtx;
+    if (ctx.state === "suspended") ctx.resume().catch(() => {});
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    const now = ctx.currentTime;
+    if (kind === "eat") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(840, now + 0.09);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      osc.start(now);
+      osc.stop(now + 0.12);
+    } else if (kind === "win") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(523, now);
+      osc.frequency.setValueAtTime(659, now + 0.09);
+      osc.frequency.setValueAtTime(784, now + 0.18);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+      osc.start(now);
+      osc.stop(now + 0.31);
+    } else {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(210, now);
+      osc.frequency.exponentialRampToValueAtTime(75, now + 0.24);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+      osc.start(now);
+      osc.stop(now + 0.27);
+    }
+  } catch (_err) {
+    // Ignore audio context restrictions.
+  }
+}
+
+function checkAchievements(list) {
+  if (!Array.isArray(list)) return;
+  const names = list.map((a) => a.name);
+  if (fx.knownAchievements === null) {
+    fx.knownAchievements = new Set(names);
+    return;
+  }
+  const newly = names.filter((n) => !fx.knownAchievements.has(n));
+  newly.forEach((n) => fx.knownAchievements.add(n));
+  if (newly.length && el.achToast) {
+    el.achToast.textContent = `Achievement Unlocked: ${newly.join(", ")}`;
+    el.achToast.hidden = false;
+    setTimeout(() => {
+      el.achToast.hidden = true;
+    }, 4000);
+  }
+}
+
+function updateFxFromSnapshot(data) {
+  const st = data.state;
+  if (st.steps === 0) {
+    fx.trail = [];
+    fx.particles = [];
+  } else if (st.steps !== fx.prevSteps && st.snake.length) {
+    const tail = st.snake[st.snake.length - 1];
+    fx.trail.push({ x: tail[0], y: tail[1], life: 1.0 });
+    if (fx.trail.length > 10) fx.trail.shift();
+  }
+  if (fx.prevFood >= 0 && st.food_collected > fx.prevFood && st.snake.length) {
+    const [hx, hy] = st.snake[0];
+    for (let i = 0; i < 14; i += 1) {
+      const angle = (Math.PI * 2 * i) / 14;
+      const spd = 0.06 + Math.random() * 0.1;
+      fx.particles.push({
+        gx: hx + 0.5,
+        gy: hy + 0.5,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd,
+        life: 1.0,
+      });
+    }
+    playSound("eat");
+  }
+  if (st.game_over && !fx.prevGameOver) {
+    if (st.won) {
+      playSound("win");
+    } else {
+      playSound("crash");
+      el.canvas.classList.remove("shake");
+      void el.canvas.offsetWidth;
+      el.canvas.classList.add("shake");
+    }
+  }
+  fx.prevSteps = st.steps;
+  fx.prevFood = st.food_collected;
+  fx.prevGameOver = st.game_over;
+  checkAchievements(data.achievements);
+}
+
+function drawArenaFx(ctx, cellW, cellH) {
+  for (let i = fx.trail.length - 1; i >= 0; i -= 1) {
+    const tr = fx.trail[i];
+    tr.life *= 0.92;
+    if (tr.life < 0.08) {
+      fx.trail.splice(i, 1);
+      continue;
+    }
+    ctx.fillStyle = `rgba(57, 255, 20, ${(tr.life * 0.16).toFixed(3)})`;
+    ctx.fillRect(tr.x * cellW + 3, tr.y * cellH + 3, cellW - 6, cellH - 6);
+  }
+
+  for (let i = fx.particles.length - 1; i >= 0; i -= 1) {
+    const p = fx.particles[i];
+    p.gx += p.vx;
+    p.gy += p.vy;
+    p.life -= 0.05;
+    if (p.life <= 0) {
+      fx.particles.splice(i, 1);
+      continue;
+    }
+    ctx.fillStyle = `rgba(250, 204, 21, ${p.life.toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(p.gx * cellW, p.gy * cellH, Math.max(2, cellW * 0.1), 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 function drawSnake(ctx, state, cellW, cellH) {
   const len = state.snake.length;
   for (let i = len - 1; i >= 1; i -= 1) {
@@ -542,10 +704,11 @@ function drawHeadEyes(ctx, hx, hy, cellW, cellH, direction) {
 function schedulePulseIfActive() {
   const total = xray.search ? xray.search.explored_order.length : 0;
   const active =
-    xray.search &&
-    xray.frame > 0 &&
-    (xray.playing || xray.frame < total) &&
-    (uiPrefs.showExplored || uiPrefs.showFrontier || uiPrefs.heatmap);
+    fx.particles.length > 0 ||
+    (xray.search &&
+      xray.frame > 0 &&
+      (xray.playing || xray.frame < total) &&
+      (uiPrefs.showExplored || uiPrefs.showFrontier || uiPrefs.heatmap));
   if (active && xray.rafId === null) {
     xray.rafId = requestAnimationFrame(() => {
       xray.rafId = null;
@@ -703,11 +866,29 @@ function updateWhyPanel() {
 
 const snapshotListeners = [];
 
+function updatePresentationHud(data) {
+  if (!el.presAlgo) return;
+  const algo = data.algorithm || "astar";
+  el.presAlgo.textContent = `${algo.toUpperCase()} SEARCH`;
+  el.pScore.textContent = String(data.state.score);
+  el.pFood.textContent = String(data.state.food_collected);
+  el.pSteps.textContent = String(data.state.steps);
+  el.pNodes.textContent = String(data.last_search ? data.last_search.nodes_explored : 0);
+  el.presComplexity.innerHTML = ALGO_COMPLEXITY[algo] || "";
+}
+
+function togglePresentationMode() {
+  const active = document.body.classList.toggle("presentation-mode");
+  if (active) navigateTo("arena");
+}
+
 function renderSnapshot(data) {
   latestSnapshot = data;
+  updateFxFromSnapshot(data);
   updateStatusBadge(data);
   updateControls(data);
   updateMetrics(data);
+  updatePresentationHud(data);
   updateNoticeFromState(data);
   syncXrayFromSnapshot(data);
   renderXrayDependentViews();
@@ -806,6 +987,15 @@ function bindControls() {
   el.canvas.addEventListener("mouseleave", () => {
     el.tooltip.hidden = true;
   });
+
+  if (el.btnMute) {
+    el.btnMute.addEventListener("click", () => {
+      uiPrefs.muted = !uiPrefs.muted;
+      el.btnMute.textContent = uiPrefs.muted ? "Muted" : "Sound On";
+    });
+  }
+  if (el.btnPresent) el.btnPresent.addEventListener("click", togglePresentationMode);
+  if (el.btnExitPresent) el.btnExitPresent.addEventListener("click", togglePresentationMode);
 }
 
 function handleManualMove(direction) {
@@ -821,6 +1011,11 @@ function bindKeyboardShortcuts() {
   window.addEventListener("keydown", (evt) => {
     const tag = evt.target && evt.target.tagName;
     if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+    if (evt.key.toLowerCase() === "p") {
+      evt.preventDefault();
+      togglePresentationMode();
+      return;
+    }
     const arenaActive = document.getElementById("page-arena")?.classList.contains("active");
     if (!arenaActive) return;
 
@@ -874,6 +1069,7 @@ async function applySharedSeedFromUrl() {
 window.SnakeApp = {
   apiPost,
   applySnapshot: renderSnapshot,
+  checkAchievements,
   drawGrid,
   drawObstaclesAndFood,
   drawSnake,

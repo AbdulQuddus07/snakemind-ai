@@ -332,6 +332,7 @@
         safety_enabled: el.raceSafety.checked,
       });
       race.data = data;
+      if (data.achievements) app.checkAchievements(data.achievements);
       race.maxFrames = Math.max(...data.results.map((r) => (r.move_log || []).length), 0);
       drawBarChartsGrid(el.raceCharts, data.results, [
         { key: "time_ms", label: "Time (ms)" },

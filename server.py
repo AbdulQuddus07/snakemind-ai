@@ -76,7 +76,13 @@ class SnakeMindHandler(BaseHTTPRequestHandler):
         elif path == "/api/analytics":
             self._send_json(HTTPStatus.OK, self.server.db.get_analytics())
         elif path == "/api/leaderboard":
-            self._send_json(HTTPStatus.OK, self.server.db.get_leaderboard())
+            board = self.server.db.get_leaderboard()
+            board["achievements"] = self.server.db.list_achievements()
+            self._send_json(HTTPStatus.OK, board)
+        elif path == "/api/achievements":
+            self._send_json(
+                HTTPStatus.OK, {"achievements": self.server.db.list_achievements()}
+            )
         elif path == "/api/export.csv":
             self._send_text(
                 HTTPStatus.OK,
@@ -132,8 +138,11 @@ class SnakeMindHandler(BaseHTTPRequestHandler):
             "/api/presets": self._handle_save_preset,
             "/api/presets/load": self._handle_load_preset,
             "/api/presets/delete": self._handle_delete_preset,
-            "/api/race": run_race,
+            "/api/race": self._handle_race,
             "/api/benchmark": run_benchmark,
+            "/api/lab/run": lambda p: self.server.controller.run_lab_search(
+                str(p.get("algorithm", "astar")), p.get("heuristic")
+            ),
             "/api/duel/new": self.server.duel.new_duel,
             "/api/duel/steer": lambda p: self.server.duel.steer_human(str(p["direction"])),
             "/api/duel/tick": lambda _p: self.server.duel.tick(),
@@ -175,6 +184,21 @@ class SnakeMindHandler(BaseHTTPRequestHandler):
         if not deleted:
             raise ValueError(f"Preset {preset_id} not found.")
         return {"deleted": True, "presets": self.server.db.list_presets()}
+
+    def _handle_race(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Run algorithm race and unlock 'A* Beats BFS' achievement when earned."""
+        res = run_race(payload)
+        by_algo = {r["algorithm"]: r for r in res.get("results", [])}
+        astar_r, bfs_r = by_algo.get("astar"), by_algo.get("bfs")
+        if astar_r and bfs_r:
+            beats = astar_r["score"] > bfs_r["score"] or (
+                astar_r["score"] >= bfs_r["score"]
+                and astar_r["nodes_explored"] < bfs_r["nodes_explored"]
+            )
+            if beats:
+                self.server.db.unlock_achievement("A* Beats BFS")
+        res["achievements"] = self.server.db.list_achievements()
+        return res
 
     def _handle_delete_game(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Delete a stored game and its cascaded runs/events."""

@@ -275,6 +275,30 @@
       5,
       (r) => `<tr><td>${String(r.mode).toUpperCase()}</td><td>${r.games}</td><td>${r.avg_score}</td><td>${r.best_score}</td><td>${r.avg_food}</td></tr>`
     );
+    renderAchievements(data.achievements || []);
+  }
+
+  function renderAchievements(unlocked) {
+    const box = document.getElementById("lb-achievements");
+    if (!box) return;
+    const byName = new Map(unlocked.map((a) => [a.name, a.unlocked_at]));
+    const catalog = [
+      { name: "First Win", desc: "Complete and win a game (board full or no-respawn clear)." },
+      { name: "50 Food", desc: "Collect 50 food items in a game or cumulatively across runs." },
+      { name: "A* Beats BFS", desc: "Win or tie BFS with fewer nodes explored in an Algorithm Race." },
+    ];
+    box.innerHTML = catalog
+      .map((item) => {
+        const ts = byName.get(item.name);
+        return (
+          `<div class="ach-card ${ts ? "unlocked" : ""}">` +
+          `<strong>${item.name}</strong>` +
+          `<div style="font-size:0.8rem; color:var(--muted); margin:4px 0;">${item.desc}</div>` +
+          `<div class="mono" style="font-size:0.74rem; color:${ts ? "var(--green)" : "var(--muted)"};">` +
+          `${ts ? "Unlocked: " + ts : "Locked"}</div></div>`
+        );
+      })
+      .join("");
   }
 
   /* ---- Bindings ---- */

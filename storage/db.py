@@ -438,3 +438,38 @@ class Database:
                 "FROM games ORDER BY id DESC"
             ).fetchall()
         return [dict(r) for r in rows]
+
+    def get_total_food_collected(self) -> int:
+        """Return cumulative food collected across all saved games."""
+        with self._lock, closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT COALESCE(SUM(food_collected), 0) AS total_food FROM games"
+            ).fetchone()
+        return int(row["total_food"]) if row else 0
+
+    def unlock_achievement(self, name: str) -> dict[str, Any] | None:
+        """Unlock a named achievement once; return record if newly unlocked else None."""
+        clean = name.strip()
+        if not clean:
+            raise ValueError("Achievement name cannot be empty.")
+        unlocked_at = _utc_now()
+        with self._lock, closing(self._connect()) as conn:
+            with conn:
+                cur = conn.execute(
+                    "INSERT OR IGNORE INTO achievements (name, unlocked_at) VALUES (?, ?)",
+                    (clean, unlocked_at),
+                )
+                if cur.rowcount == 0:
+                    return None
+                row = conn.execute(
+                    "SELECT * FROM achievements WHERE name = ?", (clean,)
+                ).fetchone()
+        return dict(row) if row else None
+
+    def list_achievements(self) -> list[dict[str, Any]]:
+        """Return all unlocked achievements ordered chronologically."""
+        with self._lock, closing(self._connect()) as conn:
+            rows = conn.execute(
+                "SELECT * FROM achievements ORDER BY id ASC"
+            ).fetchall()
+        return [dict(r) for r in rows]
