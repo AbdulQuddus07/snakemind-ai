@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SnakeMind AI</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b1020;
+      --card: #121a2e;
+      --border: #23304f;
+      --green: #39ff14;
+      --blue: #38bdf8;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+    }
+    body {
+      margin: 0;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+    }
+    .card {
+      max-width: 960px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      color: var(--green);
+      font-size: 1.5rem;
+    }
+    .status {
+      margin: 0 0 16px;
+      color: var(--blue);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 0.9rem;
+    }
+    pre {
+      margin: 0;
+      padding: 16px;
+      background: #070b16;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 0.85rem;
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>SnakeMind AI is running</h1>
+    <p class="status" id="transport">Connecting to live state stream...</p>
+    <pre id="state-json">Loading...</pre>
+  </main>
+  <script>
+    const stateEl = document.getElementById("state-json");
+    const transportEl = document.getElementById("transport");
+    let pollTimer = null;
+
+    function render(data, source) {
+      transportEl.textContent = "Live transport: " + source;
+      stateEl.textContent = JSON.stringify(data, null, 2);
+    }
+
+    function startPolling() {
+      if (pollTimer !== null) return;
+      async function pollOnce() {
+        try {
+          const res = await fetch("/api/state", { cache: "no-store" });
+          if (res.ok) render(await res.json(), "Polling (200 ms fallback)");
+        } catch (_err) {
+          transportEl.textContent = "Reconnecting...";
+        }
+      }
+      pollOnce();
+      pollTimer = setInterval(pollOnce, 200);
+    }
+
+    if (window.EventSource) {
+      const es = new EventSource("/api/stream");
+      es.onmessage = (evt) => {
+        try {
+          render(JSON.parse(evt.data), "Server-Sent Events (/api/stream)");
+        } catch (_err) {
+          // Ignore malformed keepalive frames.
+        }
+      };
+      es.onerror = () => {
+        es.close();
+        startPolling();
+      };
+    } else {
+      startPolling();
+    }
+  </script>
+</body>
+</html>
