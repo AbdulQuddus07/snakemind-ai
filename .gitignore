@@ -3,3 +3,4 @@
 *.db
 .venv/
 .DS_Store
+.agents/skills/
