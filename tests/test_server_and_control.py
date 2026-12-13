@@ -200,6 +200,52 @@ class TestServerAndControl(unittest.TestCase):
         self.assertEqual(history["total"], 1)
         self.assertEqual(history["games"][0]["result"], "wall_collision")
 
+    def test_search_node_info_includes_ghf_parent_and_order(self) -> None:
+        """FR-42 & FR-43: /api/step includes per-node g, h, f, parent, and order."""
+        self._request_json(
+            "POST",
+            "/api/new",
+            {
+                "width": 6,
+                "height": 6,
+                "seed": 1,
+                "algorithm": "astar",
+                "mode": "ai",
+                "snake": [[1, 2], [0, 2]],
+                "direction": "RIGHT",
+                "food": [[4, 2]],
+                "obstacles": [],
+            },
+        )
+        status, stepped = self._request_json("POST", "/api/step", {})
+        self.assertEqual(status, 200)
+        last_search = stepped["last_search"]
+        self.assertIsNotNone(last_search)
+        node_info = last_search["node_info"]
+        # Start node (1, 2) was expanded first with g=0, h=3, f=3, parent=None, order=1.
+        start_meta = node_info["1,2"]
+        self.assertEqual(start_meta["g"], 0.0)
+        self.assertEqual(start_meta["h"], 3.0)
+        self.assertEqual(start_meta["f"], 3.0)
+        self.assertIsNone(start_meta["parent"])
+        self.assertEqual(start_meta["order"], 1)
+        # Goal (4, 2) has parent and order set.
+        goal_meta = node_info["4,2"]
+        self.assertEqual(goal_meta["g"], 3.0)
+        self.assertEqual(goal_meta["h"], 0.0)
+        self.assertEqual(goal_meta["f"], 3.0)
+        self.assertEqual(goal_meta["parent"], [3, 2])
+        self.assertIsNotNone(goal_meta["order"])
+
+        # Switch to BFS and step once; verify g, parent, and order are populated.
+        self._request_json("POST", "/api/config", {"algorithm": "bfs"})
+        _, bfs_stepped = self._request_json("POST", "/api/step", {})
+        bfs_info = bfs_stepped["last_search"]["node_info"]
+        self.assertEqual(bfs_info["2,2"]["g"], 0.0)
+        self.assertEqual(bfs_info["2,2"]["order"], 1)
+        self.assertEqual(bfs_info["3,2"]["g"], 1.0)
+        self.assertEqual(bfs_info["3,2"]["parent"], [2, 2])
+
 
 if __name__ == "__main__":
     unittest.main()

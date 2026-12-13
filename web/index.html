@@ -40,6 +40,13 @@
         <div class="arena-layout">
           <div class="card board-wrap">
             <canvas id="arena-canvas" width="580" height="580" aria-label="Snake Game Board"></canvas>
+            <div class="xray-bar" aria-label="Search X-ray Scrubber">
+              <button type="button" class="btn" id="xray-back" title="Step Back">◀ Back</button>
+              <button type="button" class="btn btn-primary" id="xray-play" title="Play / Pause X-ray">▶ Play</button>
+              <button type="button" class="btn" id="xray-fwd" title="Step Forward">Step ▶</button>
+              <input type="range" id="xray-scrubber" min="0" max="0" value="0" aria-label="Search X-ray Frame" />
+              <span class="xray-counter" id="xray-counter">0 / 0</span>
+            </div>
             <div class="board-notice" id="board-notice">Ready to start simulation.</div>
             <div class="legend" aria-label="Board Legend">
               <span class="legend-item"><i class="swatch" style="background:#39ff14"></i>Head</span>
@@ -99,20 +106,30 @@
                 <input type="range" id="speed-slider" min="20" max="500" step="10" value="120" />
               </div>
               <div class="field">
-                <span class="field-label">Search Overlay Toggles (Stage 6)</span>
+                <span class="field-label">Search X-ray &amp; Heatmap</span>
                 <div class="toggle-list">
                   <label class="toggle-item">
-                    <input type="checkbox" id="toggle-explored" />
+                    <input type="checkbox" id="toggle-explored" checked />
                     <span>Explored Cells</span>
                   </label>
                   <label class="toggle-item">
-                    <input type="checkbox" id="toggle-path" />
+                    <input type="checkbox" id="toggle-path" checked />
                     <span>Final Path</span>
                   </label>
                   <label class="toggle-item">
-                    <input type="checkbox" id="toggle-frontier" />
+                    <input type="checkbox" id="toggle-frontier" checked />
                     <span>Frontier</span>
                   </label>
+                </div>
+                <div class="heatmap-row">
+                  <label class="toggle-item">
+                    <input type="checkbox" id="toggle-heatmap" />
+                    <span>Heatmap (H)</span>
+                  </label>
+                  <select id="heatmap-mode" aria-label="Heatmap Mode">
+                    <option value="order">By Expansion Order</option>
+                    <option value="f">By f(n) Cost</option>
+                  </select>
                 </div>
               </div>
             </section>
@@ -155,12 +172,23 @@
               </div>
             </section>
 
+            <section class="card" id="why-panel">
+              <h3 class="card-title">Why This Move?</h3>
+              <p class="why-text" id="why-text">Step or start the AI to inspect its search decision.</p>
+              <p class="why-safety" id="why-safety">Safety Brain: —</p>
+              <div class="pq-title">Live Priority Queue / Frontier (Top 5)</div>
+              <ul class="pq-list" id="pq-list">
+                <li class="pq-item"><span>No active frontier</span><span>—</span></li>
+              </ul>
+            </section>
+
             <section class="card">
               <h3 class="card-title">Keyboard Shortcuts</h3>
               <div class="shortcuts-list">
                 <span><kbd>Space</kbd> Start / Pause</span>
                 <span><kbd>S</kbd> Step</span>
                 <span><kbd>R</kbd> Restart</span>
+                <span><kbd>H</kbd> Heatmap</span>
                 <span><kbd>1</kbd>–<kbd>6</kbd> Algorithm</span>
                 <span><kbd>Arrows</kbd> / <kbd>WASD</kbd> Manual Steer</span>
               </div>
@@ -227,6 +255,7 @@
     </main>
   </div>
 
+  <div id="cell-tooltip" class="cell-tooltip" hidden></div>
   <script src="/app.js"></script>
 </body>
 </html>

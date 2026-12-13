@@ -1,4 +1,4 @@
-/* SnakeMind AI Stage 5 Frontend: Canvas Renderer, Controls, Manual Mode & SSE */
+/* SnakeMind AI Stage 6 Frontend: Canvas, Search X-ray, Scrubber, Heatmap, Tooltip & Why Panel */
 
 const ALGO_KEYS = {
   "1": "bfs",
@@ -21,9 +21,21 @@ const MANUAL_DIRS = {
 };
 
 const uiPrefs = {
-  showExplored: false,
-  showPath: false,
-  showFrontier: false,
+  showExplored: true,
+  showPath: true,
+  showFrontier: true,
+  heatmap: false,
+  heatmapMode: "order",
+};
+
+const xray = {
+  search: null,
+  safety: null,
+  frame: 0,
+  playing: false,
+  timer: null,
+  stamp: "",
+  rafId: null,
 };
 
 let latestSnapshot = null;
@@ -37,6 +49,7 @@ const el = {
   statusPill: document.getElementById("status-pill"),
   canvas: document.getElementById("arena-canvas"),
   notice: document.getElementById("board-notice"),
+  tooltip: document.getElementById("cell-tooltip"),
   btnStart: document.getElementById("btn-start"),
   btnPause: document.getElementById("btn-pause"),
   btnResume: document.getElementById("btn-resume"),
@@ -52,6 +65,16 @@ const el = {
   toggleExplored: document.getElementById("toggle-explored"),
   togglePath: document.getElementById("toggle-path"),
   toggleFrontier: document.getElementById("toggle-frontier"),
+  toggleHeatmap: document.getElementById("toggle-heatmap"),
+  heatmapMode: document.getElementById("heatmap-mode"),
+  xrayBack: document.getElementById("xray-back"),
+  xrayPlay: document.getElementById("xray-play"),
+  xrayFwd: document.getElementById("xray-fwd"),
+  xrayScrubber: document.getElementById("xray-scrubber"),
+  xrayCounter: document.getElementById("xray-counter"),
+  whyText: document.getElementById("why-text"),
+  whySafety: document.getElementById("why-safety"),
+  pqList: document.getElementById("pq-list"),
   mScore: document.getElementById("m-score"),
   mLength: document.getElementById("m-length"),
   mFood: document.getElementById("m-food"),
@@ -85,9 +108,7 @@ async function apiPost(endpoint, body = {}) {
 async function fetchState() {
   try {
     const res = await fetch("/api/state", { cache: "no-store" });
-    if (res.ok) {
-      renderSnapshot(await res.json());
-    }
+    if (res.ok) renderSnapshot(await res.json());
   } catch (_err) {
     el.transportPill.textContent = "OFFLINE";
   }
@@ -105,7 +126,7 @@ function connectStream() {
       try {
         renderSnapshot(JSON.parse(evt.data));
       } catch (_err) {
-        // Ignore keepalive or malformed frames.
+        // Ignore keepalive frames.
       }
     };
     eventSource.onerror = () => {
@@ -193,7 +214,7 @@ function updateNoticeFromState(data) {
   } else if (mode === "manual") {
     setNotice("Manual mode active: steer with Arrow keys or WASD.");
   } else if (data.running && data.paused) {
-    setNotice("Simulation paused. Resume or Step (S) to inspect next move.");
+    setNotice("Simulation paused. Use X-ray scrubber or Step (S).");
   } else if (data.running) {
     setNotice(`Running ${data.algorithm.toUpperCase()} agent...`);
   } else {
@@ -201,6 +222,119 @@ function updateNoticeFromState(data) {
   }
 }
 
+/* Search X-ray Scrubber & Playback */
+function stopXrayPlayback() {
+  xray.playing = false;
+  if (xray.timer !== null) {
+    clearInterval(xray.timer);
+    xray.timer = null;
+  }
+  updateScrubberUI();
+}
+
+function startXrayPlayback(fromStart = false) {
+  const total = xray.search ? xray.search.explored_order.length : 0;
+  if (total === 0) return;
+  stopXrayPlayback();
+  if (fromStart || xray.frame >= total) {
+    xray.frame = 1;
+  }
+  xray.playing = true;
+  const intervalMs = Math.max(16, Math.min(70, Math.round(1400 / Math.max(total, 1))));
+  updateScrubberUI();
+  renderXrayDependentViews();
+  xray.timer = setInterval(() => {
+    if (xray.frame >= total) {
+      stopXrayPlayback();
+      return;
+    }
+    xray.frame += 1;
+    updateScrubberUI();
+    renderXrayDependentViews();
+    if (xray.frame >= total) stopXrayPlayback();
+  }, intervalMs);
+}
+
+function syncXrayFromSnapshot(data) {
+  const search = data.last_search;
+  xray.safety = data.last_safety;
+  if (!search) {
+    stopXrayPlayback();
+    xray.search = null;
+    xray.frame = 0;
+    xray.stamp = "";
+    updateScrubberUI();
+    return;
+  }
+  const stamp = `${data.state.steps}|${search.algorithm}|${search.nodes_explored}|${search.time_ms}`;
+  if (stamp === xray.stamp) return;
+  xray.stamp = stamp;
+  xray.search = search;
+  const total = search.explored_order.length;
+  const liveRunning = data.running && !data.paused;
+  if (liveRunning || total === 0) {
+    stopXrayPlayback();
+    xray.frame = total;
+  } else {
+    startXrayPlayback(true);
+  }
+  updateScrubberUI();
+}
+
+function updateScrubberUI() {
+  const total = xray.search ? xray.search.explored_order.length : 0;
+  el.xrayScrubber.max = String(total);
+  el.xrayScrubber.value = String(xray.frame);
+  el.xrayCounter.textContent = `${xray.frame} / ${total}`;
+  el.xrayBack.disabled = total === 0 || xray.frame <= 0;
+  el.xrayFwd.disabled = total === 0 || xray.frame >= total;
+  el.xrayPlay.disabled = total === 0;
+  el.xrayPlay.textContent = xray.playing ? "❚❚ Pause" : "▶ Play";
+}
+
+function renderXrayDependentViews() {
+  if (!latestSnapshot) return;
+  drawBoard(latestSnapshot.state);
+  updateWhyPanel();
+}
+
+/* Heatmap & Color Helpers */
+function heatColor(norm) {
+  const t = Math.max(0, Math.min(1, norm));
+  let r;
+  let g;
+  let b;
+  if (t < 0.5) {
+    const k = t * 2;
+    r = Math.round(30 + (250 - 30) * k);
+    g = Math.round(144 + (204 - 144) * k);
+    b = Math.round(255 + (21 - 255) * k);
+  } else {
+    const k = (t - 0.5) * 2;
+    r = Math.round(250 + (255 - 250) * k);
+    g = Math.round(204 + (65 - 204) * k);
+    b = Math.round(21 + (45 - 21) * k);
+  }
+  return `rgba(${r}, ${g}, ${b}, 0.55)`;
+}
+
+function getFRange(explored) {
+  if (!xray.search || !xray.search.node_info) return [0, 1];
+  let minF = Infinity;
+  let maxF = -Infinity;
+  for (const [x, y] of explored) {
+    const meta = xray.search.node_info[`${x},${y}`];
+    if (!meta) continue;
+    const val = meta.f !== null && meta.f !== undefined ? meta.f : meta.g;
+    if (val === null || val === undefined) continue;
+    if (val < minF) minF = val;
+    if (val > maxF) maxF = val;
+  }
+  if (!Number.isFinite(minF) || maxF <= minF) return [0, 1];
+  return [minF, maxF];
+}
+
+/* Canvas Board & Search X-ray Renderer */
 function drawBoard(state) {
   const canvas = el.canvas;
   const ctx = canvas.getContext("2d");
@@ -212,8 +346,15 @@ function drawBoard(state) {
 
   ctx.fillStyle = "#070b16";
   ctx.fillRect(0, 0, size, size);
+  drawGrid(ctx, size, cols, rows, cellW, cellH);
+  drawSearchOverlays(ctx, state, cellW, cellH);
+  drawObstaclesAndFood(ctx, state, cellW, cellH);
+  drawFinalPath(ctx, state, cellW, cellH);
+  drawSnake(ctx, state, cellW, cellH);
+  schedulePulseIfActive();
+}
 
-  // Grid lines.
+function drawGrid(ctx, size, cols, rows, cellW, cellH) {
   ctx.strokeStyle = "#16213c";
   ctx.lineWidth = 1;
   for (let x = 0; x <= cols; x += 1) {
@@ -230,8 +371,78 @@ function drawBoard(state) {
     ctx.lineTo(size, py);
     ctx.stroke();
   }
+}
 
-  // Obstacles.
+function drawSearchOverlays(ctx, state, cellW, cellH) {
+  const search = xray.search;
+  if (!search || xray.frame <= 0) return;
+
+  const explored = search.explored_order.slice(0, xray.frame);
+  const total = Math.max(search.explored_order.length - 1, 1);
+
+  if (uiPrefs.showExplored || uiPrefs.heatmap) {
+    const [minF, maxF] = uiPrefs.heatmap && uiPrefs.heatmapMode === "f" ? getFRange(explored) : [0, 1];
+    for (let i = 0; i < explored.length; i += 1) {
+      const [ex, ey] = explored[i];
+      if (uiPrefs.heatmap) {
+        let norm = i / total;
+        if (uiPrefs.heatmapMode === "f") {
+          const meta = search.node_info && search.node_info[`${ex},${ey}`];
+          const val = meta ? (meta.f !== null && meta.f !== undefined ? meta.f : meta.g) : null;
+          norm = val !== null && val !== undefined && maxF > minF ? (val - minF) / (maxF - minF) : 0;
+        }
+        ctx.fillStyle = heatColor(norm);
+      } else {
+        const alpha = (0.14 + 0.36 * (i / Math.max(explored.length, 1))).toFixed(3);
+        ctx.fillStyle = `rgba(56, 189, 248, ${alpha})`;
+      }
+      ctx.fillRect(ex * cellW + 1, ey * cellH + 1, cellW - 2, cellH - 2);
+    }
+  }
+
+  if (uiPrefs.showFrontier && search.frontier_snapshots[xray.frame - 1]) {
+    const frontier = search.frontier_snapshots[xray.frame - 1];
+    ctx.save();
+    ctx.shadowColor = "rgba(168, 85, 247, 0.65)";
+    ctx.shadowBlur = 8;
+    ctx.fillStyle = "rgba(168, 85, 247, 0.28)";
+    ctx.strokeStyle = "#a855f7";
+    ctx.lineWidth = 1.5;
+    for (const [fx, fy] of frontier) {
+      ctx.fillRect(fx * cellW + 2, fy * cellH + 2, cellW - 4, cellH - 4);
+      ctx.strokeRect(fx * cellW + 2, fy * cellH + 2, cellW - 4, cellH - 4);
+    }
+    ctx.restore();
+  }
+
+  // Current expanding node pulses orange.
+  const current = search.explored_order[xray.frame - 1];
+  if (current && (uiPrefs.showExplored || uiPrefs.showFrontier || uiPrefs.heatmap)) {
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 160);
+    const [cx, cy] = current;
+    ctx.save();
+    ctx.shadowColor = "rgba(251, 146, 60, 0.9)";
+    ctx.shadowBlur = 8 + 10 * pulse;
+    ctx.fillStyle = `rgba(251, 146, 60, ${(0.45 + 0.35 * pulse).toFixed(2)})`;
+    ctx.strokeStyle = "#fb923c";
+    ctx.lineWidth = 2;
+    ctx.fillRect(cx * cellW + 2, cy * cellH + 2, cellW - 4, cellH - 4);
+    ctx.strokeRect(cx * cellW + 2, cy * cellH + 2, cellW - 4, cellH - 4);
+    ctx.restore();
+  }
+
+  // Goal ring if recorded.
+  if (search.goal && (uiPrefs.showPath || uiPrefs.showExplored)) {
+    const [gx, gy] = search.goal;
+    ctx.save();
+    ctx.strokeStyle = "#ef4444";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(gx * cellW + 2, gy * cellH + 2, cellW - 4, cellH - 4);
+    ctx.restore();
+  }
+}
+
+function drawObstaclesAndFood(ctx, state, cellW, cellH) {
   for (const [ox, oy] of state.obstacles) {
     const pad = Math.max(1.5, cellW * 0.08);
     ctx.fillStyle = "#475569";
@@ -240,7 +451,6 @@ function drawBoard(state) {
     ctx.strokeRect(ox * cellW + pad, oy * cellH + pad, cellW - 2 * pad, cellH - 2 * pad);
   }
 
-  // Food items with soft glow.
   ctx.save();
   ctx.shadowColor = "rgba(255, 85, 51, 0.75)";
   ctx.shadowBlur = 12;
@@ -254,8 +464,40 @@ function drawBoard(state) {
     ctx.fill();
   }
   ctx.restore();
+}
 
-  // Snake body (drawn tail-to-neck so head sits on top).
+function drawFinalPath(ctx, state, cellW, cellH) {
+  const search = xray.search;
+  if (!uiPrefs.showPath || !search || !search.path.length) return;
+  if (xray.frame < search.explored_order.length) return;
+
+  const pts = [state.snake[0], ...search.path];
+  ctx.save();
+  ctx.strokeStyle = "#facc15";
+  ctx.shadowColor = "rgba(250, 204, 21, 0.85)";
+  ctx.shadowBlur = 12;
+  ctx.lineWidth = Math.max(3, Math.min(cellW, cellH) * 0.18);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i += 1) {
+    const [x, y] = pts[i];
+    const cx = (x + 0.5) * cellW;
+    const cy = (y + 0.5) * cellH;
+    if (i === 0) {
+      ctx.moveTo(cx, cy);
+    } else {
+      const [px, py] = pts[i - 1];
+      const wrapped = Math.abs(x - px) > 1 || Math.abs(y - py) > 1;
+      if (wrapped) ctx.moveTo(cx, cy);
+      else ctx.lineTo(cx, cy);
+    }
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawSnake(ctx, state, cellW, cellH) {
   const len = state.snake.length;
   for (let i = len - 1; i >= 1; i -= 1) {
     const [bx, by] = state.snake[i];
@@ -265,7 +507,6 @@ function drawBoard(state) {
     ctx.fillRect(bx * cellW + pad, by * cellH + pad, cellW - 2 * pad, cellH - 2 * pad);
   }
 
-  // Snake head with neon glow and eyes oriented to direction.
   if (len > 0) {
     const [hx, hy] = state.snake[0];
     const pad = Math.max(1, cellW * 0.06);
@@ -298,13 +539,176 @@ function drawHeadEyes(ctx, hx, hy, cellW, cellH, direction) {
   }
 }
 
+function schedulePulseIfActive() {
+  const total = xray.search ? xray.search.explored_order.length : 0;
+  const active =
+    xray.search &&
+    xray.frame > 0 &&
+    (xray.playing || xray.frame < total) &&
+    (uiPrefs.showExplored || uiPrefs.showFrontier || uiPrefs.heatmap);
+  if (active && xray.rafId === null) {
+    xray.rafId = requestAnimationFrame(() => {
+      xray.rafId = null;
+      if (latestSnapshot && xray.search && xray.frame > 0) {
+        drawBoard(latestSnapshot.state);
+      }
+    });
+  }
+}
+
+/* Hover Tooltip (FR-42) */
+function fmtNum(val) {
+  return val === null || val === undefined ? "—" : Number(val).toFixed(Number.isInteger(val) ? 0 : 1);
+}
+
+function describeCellRole(x, y, state) {
+  if (state.snake.length && state.snake[0][0] === x && state.snake[0][1] === y) return "Snake Head";
+  if (state.snake.some((p, i) => i > 0 && p[0] === x && p[1] === y)) return "Snake Body";
+  if (state.food.some((p) => p[0] === x && p[1] === y)) return "Food";
+  if (state.obstacles.some((p) => p[0] === x && p[1] === y)) return "Obstacle";
+  const search = xray.search;
+  if (search && xray.frame > 0) {
+    const explored = search.explored_order.slice(0, xray.frame);
+    if (explored.some((p) => p[0] === x && p[1] === y)) return "Explored";
+    const frontier = search.frontier_snapshots[xray.frame - 1] || [];
+    if (frontier.some((p) => p[0] === x && p[1] === y)) return "Frontier";
+  }
+  return "Empty Cell";
+}
+
+function handleCanvasHover(evt) {
+  if (!latestSnapshot) return;
+  const state = latestSnapshot.state;
+  const rect = el.canvas.getBoundingClientRect();
+  const gx = Math.floor(((evt.clientX - rect.left) / rect.width) * state.width);
+  const gy = Math.floor(((evt.clientY - rect.top) / rect.height) * state.height);
+  if (gx < 0 || gx >= state.width || gy < 0 || gy >= state.height) {
+    el.tooltip.hidden = true;
+    return;
+  }
+
+  const meta = xray.search && xray.search.node_info ? xray.search.node_info[`${gx},${gy}`] : null;
+  const role = describeCellRole(gx, gy, state);
+  const parentStr = meta ? (meta.parent ? `(${meta.parent[0]}, ${meta.parent[1]})` : "Start") : "—";
+  const orderStr = meta && meta.order ? `#${meta.order}` : "—";
+  const gStr = meta ? fmtNum(meta.g) : "—";
+  const hStr = meta ? fmtNum(meta.h) : "—";
+  const fStr = meta ? fmtNum(meta.f) : "—";
+
+  el.tooltip.innerHTML =
+    `<div class="tt-head">(${gx}, ${gy}) · ${role}</div>` +
+    `<div>g(n): ${gStr} | h(n): ${hStr} | f(n): ${fStr}</div>` +
+    `<div>Parent: ${parentStr} | Order: ${orderStr}</div>`;
+  el.tooltip.hidden = false;
+  const left = Math.min(window.innerWidth - 210, evt.clientX + 14);
+  const top = Math.min(window.innerHeight - 90, evt.clientY + 14);
+  el.tooltip.style.left = `${Math.max(8, left)}px`;
+  el.tooltip.style.top = `${Math.max(8, top)}px`;
+}
+
+/* "Why This Move?" Panel & Live Priority Queue (FR-43) */
+function orderedFrontier(frontier, algo, nodeInfo) {
+  const items = frontier.map((pt) => {
+    const meta = (nodeInfo && nodeInfo[`${pt[0]},${pt[1]}`]) || {};
+    return { pt, g: meta.g ?? null, h: meta.h ?? null, f: meta.f ?? null };
+  });
+  if (algo === "astar") {
+    items.sort((a, b) => (a.f ?? 1e9) - (b.f ?? 1e9) || (a.h ?? 1e9) - (b.h ?? 1e9));
+  } else if (algo === "ucs") {
+    items.sort((a, b) => (a.g ?? 1e9) - (b.g ?? 1e9));
+  } else if (algo === "greedy") {
+    items.sort((a, b) => (a.h ?? 1e9) - (b.h ?? 1e9));
+  } else if (algo === "dfs") {
+    items.reverse();
+  }
+  return items;
+}
+
+function buildWhyExplanation(search, frameIdx, sortedQueue) {
+  const algo = (search.algorithm || "search").toUpperCase();
+  const pt = search.explored_order[frameIdx];
+  const meta = (search.node_info && search.node_info[`${pt[0]},${pt[1]}`]) || {};
+  const coord = `(${pt[0]},${pt[1]})`;
+  const nextEntry = sortedQueue.find((e) => e.pt[0] !== pt[0] || e.pt[1] !== pt[1]);
+
+  if (search.algorithm === "astar") {
+    let msg = `A* chose ${coord} because f=${fmtNum(meta.f)} (g=${fmtNum(meta.g)} + h=${fmtNum(meta.h)}) was the lowest in the priority queue.`;
+    if (nextEntry) msg += ` Next best: (${nextEntry.pt[0]},${nextEntry.pt[1]}) with f=${fmtNum(nextEntry.f)}.`;
+    return msg;
+  }
+  if (search.algorithm === "ucs") {
+    let msg = `UCS chose ${coord} because cumulative cost g=${fmtNum(meta.g)} was the lowest in the priority queue.`;
+    if (nextEntry) msg += ` Next best: (${nextEntry.pt[0]},${nextEntry.pt[1]}) with g=${fmtNum(nextEntry.g)}.`;
+    return msg;
+  }
+  if (search.algorithm === "greedy") {
+    let msg = `Greedy chose ${coord} because heuristic h=${fmtNum(meta.h)} was the lowest in the priority queue.`;
+    if (nextEntry) msg += ` Next best: (${nextEntry.pt[0]},${nextEntry.pt[1]}) with h=${fmtNum(nextEntry.h)}.`;
+    return msg;
+  }
+  if (search.algorithm === "bfs") {
+    return `BFS expanded ${coord} from the front of the FIFO queue at depth g=${fmtNum(meta.g)}.`;
+  }
+  if (search.algorithm === "dfs") {
+    return `DFS expanded ${coord} from the top of the LIFO stack at depth g=${fmtNum(meta.g)}.`;
+  }
+  if (search.algorithm === "random") {
+    return `Random Agent chose ${coord} randomly from ${sortedQueue.length || 1} legal neighbor(s).`;
+  }
+  return `${algo} expanded ${coord} at step #${frameIdx + 1}.`;
+}
+
+function updateWhyPanel() {
+  const search = xray.search;
+  const safety = xray.safety;
+  if (!search || !search.explored_order.length || xray.frame <= 0) {
+    el.whyText.textContent = "Step or start the AI to inspect its search decision.";
+    el.whySafety.textContent = safety ? `Safety Brain: ${safety.strategy}` : "Safety Brain: —";
+    el.pqList.innerHTML = '<li class="pq-item"><span>No active frontier</span><span>—</span></li>';
+    return;
+  }
+
+  const idx = Math.min(xray.frame - 1, search.explored_order.length - 1);
+  const rawFrontier = search.frontier_snapshots[idx] || [];
+  const sorted = orderedFrontier(rawFrontier, search.algorithm, search.node_info);
+  el.whyText.textContent = buildWhyExplanation(search, idx, sorted);
+
+  if (safety) {
+    const moveStr = safety.next_move ? `(${safety.next_move[0]},${safety.next_move[1]})` : "none";
+    el.whySafety.textContent = `Safety Brain: ${safety.strategy} · next=${moveStr} · area=${safety.reachable_area}`;
+  } else {
+    el.whySafety.textContent = "Safety Brain: disabled";
+  }
+
+  const top5 = sorted.slice(0, 5);
+  if (!top5.length) {
+    el.pqList.innerHTML = '<li class="pq-item"><span>Frontier empty</span><span>—</span></li>';
+    return;
+  }
+  el.pqList.innerHTML = top5
+    .map((item, i) => {
+      const cls = i === 0 ? "pq-item top" : "pq-item";
+      const metrics =
+        search.algorithm === "astar"
+          ? `f=${fmtNum(item.f)} (g=${fmtNum(item.g)}+h=${fmtNum(item.h)})`
+          : search.algorithm === "ucs"
+            ? `g=${fmtNum(item.g)}`
+            : search.algorithm === "greedy"
+              ? `h=${fmtNum(item.h)}`
+              : `g=${fmtNum(item.g)}`;
+      return `<li class="${cls}"><span>(${item.pt[0]}, ${item.pt[1]})</span><span>${metrics}</span></li>`;
+    })
+    .join("");
+}
+
 function renderSnapshot(data) {
   latestSnapshot = data;
   updateStatusBadge(data);
   updateControls(data);
   updateMetrics(data);
   updateNoticeFromState(data);
-  drawBoard(data.state);
+  syncXrayFromSnapshot(data);
+  renderXrayDependentViews();
 }
 
 function bindNavigation() {
@@ -335,7 +739,6 @@ function bindControls() {
   el.algoSelect.addEventListener("change", () => {
     apiPost("/api/config", { algorithm: el.algoSelect.value });
   });
-
   el.speedSlider.addEventListener("input", () => {
     el.speedValue.textContent = `${el.speedSlider.value} ms`;
   });
@@ -345,12 +748,52 @@ function bindControls() {
 
   el.toggleExplored.addEventListener("change", () => {
     uiPrefs.showExplored = el.toggleExplored.checked;
+    renderXrayDependentViews();
   });
   el.togglePath.addEventListener("change", () => {
     uiPrefs.showPath = el.togglePath.checked;
+    renderXrayDependentViews();
   });
   el.toggleFrontier.addEventListener("change", () => {
     uiPrefs.showFrontier = el.toggleFrontier.checked;
+    renderXrayDependentViews();
+  });
+  el.toggleHeatmap.addEventListener("change", () => {
+    uiPrefs.heatmap = el.toggleHeatmap.checked;
+    renderXrayDependentViews();
+  });
+  el.heatmapMode.addEventListener("change", () => {
+    uiPrefs.heatmapMode = el.heatmapMode.value;
+    renderXrayDependentViews();
+  });
+
+  el.xrayBack.addEventListener("click", () => {
+    stopXrayPlayback();
+    xray.frame = Math.max(0, xray.frame - 1);
+    updateScrubberUI();
+    renderXrayDependentViews();
+  });
+  el.xrayFwd.addEventListener("click", () => {
+    const total = xray.search ? xray.search.explored_order.length : 0;
+    stopXrayPlayback();
+    xray.frame = Math.min(total, xray.frame + 1);
+    updateScrubberUI();
+    renderXrayDependentViews();
+  });
+  el.xrayPlay.addEventListener("click", () => {
+    if (xray.playing) stopXrayPlayback();
+    else startXrayPlayback(false);
+  });
+  el.xrayScrubber.addEventListener("input", () => {
+    stopXrayPlayback();
+    xray.frame = Number(el.xrayScrubber.value);
+    updateScrubberUI();
+    renderXrayDependentViews();
+  });
+
+  el.canvas.addEventListener("mousemove", handleCanvasHover);
+  el.canvas.addEventListener("mouseleave", () => {
+    el.tooltip.hidden = true;
   });
 }
 
@@ -392,6 +835,11 @@ function bindKeyboardShortcuts() {
     } else if (lower === "r") {
       evt.preventDefault();
       apiPost("/api/restart");
+    } else if (lower === "h") {
+      evt.preventDefault();
+      uiPrefs.heatmap = !uiPrefs.heatmap;
+      el.toggleHeatmap.checked = uiPrefs.heatmap;
+      renderXrayDependentViews();
     } else if (ALGO_KEYS[key]) {
       evt.preventDefault();
       apiPost("/api/config", { algorithm: ALGO_KEYS[key] });

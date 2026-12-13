@@ -11,8 +11,69 @@ from engine.state import DIRECTIONS, GameConfig, Point
 from storage.db import Database
 
 
+def _compute_depth(
+    node: Point,
+    parent_map: dict[Point, Point | None],
+    memo: dict[Point, float],
+) -> float:
+    """Compute step depth from start using parent_map without recursion."""
+    trail: list[Point] = []
+    cur: Point | None = node
+    while cur is not None and cur not in memo:
+        trail.append(cur)
+        cur = parent_map.get(cur)
+    depth = memo[cur] if cur is not None else -1.0
+    for pt in reversed(trail):
+        depth += 1.0
+        memo[pt] = depth
+    return memo.get(node, 0.0)
+
+
+def _build_node_info(res: SearchResult) -> dict[str, dict[str, Any]]:
+    """Build per-node g, h, f, parent, and expansion order keyed by 'x,y'."""
+    order_map = {pt: idx + 1 for idx, pt in enumerate(res.explored_order)}
+    nodes: set[Point] = (
+        set(res.explored_order) | set(res.parent_map.keys()) | set(res.costs.keys())
+    )
+    for snap in res.frontier_snapshots:
+        nodes.update(snap)
+    depth_memo: dict[Point, float] = {}
+    info: dict[str, dict[str, Any]] = {}
+    for pt in nodes:
+        cost_entry = res.costs.get(pt)
+        if cost_entry is not None:
+            g_val: float | None = round(float(cost_entry["g"]), 3)
+            h_val: float | None = (
+                round(float(cost_entry["h"]), 3)
+                if res.algorithm in ("greedy", "astar")
+                else (0.0 if res.algorithm == "ucs" else None)
+            )
+            f_val: float | None = (
+                round(float(cost_entry["f"]), 3)
+                if res.algorithm in ("ucs", "greedy", "astar")
+                else None
+            )
+        else:
+            g_val = (
+                _compute_depth(pt, res.parent_map, depth_memo)
+                if pt in res.parent_map
+                else None
+            )
+            h_val = None
+            f_val = None
+        parent = res.parent_map.get(pt)
+        info[f"{pt[0]},{pt[1]}"] = {
+            "g": g_val,
+            "h": h_val,
+            "f": f_val,
+            "parent": list(parent) if parent is not None else None,
+            "order": order_map.get(pt),
+        }
+    return info
+
+
 def _serialize_search(res: SearchResult | None) -> dict[str, Any] | None:
-    """Convert SearchResult to a JSON-safe summary for API responses."""
+    """Convert SearchResult to a JSON-safe summary with per-node search metadata."""
     if res is None:
         return None
     return {
@@ -25,6 +86,7 @@ def _serialize_search(res: SearchResult | None) -> dict[str, Any] | None:
         "time_ms": round(res.time_ms, 4),
         "success": res.success,
         "goal": list(res.goal) if res.goal is not None else None,
+        "node_info": _build_node_info(res),
     }
 
 
